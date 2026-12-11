@@ -63,7 +63,7 @@ export function projectProgress(projectId) {
   lists.forEach((l) => { const p = listProgress(l); done += p.done; total += p.total; });
   return { done, total, pct: total ? Math.round((done / total) * 100) : 0, lists: lists.length };
 }
-export const bar = (pct, cls = '') => `<div class="bar ${cls}"><span style="width:${pct}%"></span></div>`;
+export const bar = (pct, cls = '') => `<div class="bar ${cls}" style="--p:${pct}%" role="progressbar" aria-valuenow="${pct}"></div>`;
 
 /* ---------- Emplacement ---------- */
 export function pathOf(it) {

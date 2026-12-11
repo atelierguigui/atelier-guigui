@@ -3,4 +3,4 @@
 export const SUPABASE_URL = 'https://beefoobojgytnjdlausp.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_t8DNloFzigJPtq4Ly-0QIA_JcJcXMHP';
 export const BUCKET = 'fichiers';
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';

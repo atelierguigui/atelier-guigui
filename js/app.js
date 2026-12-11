@@ -32,9 +32,9 @@ async function boot() {
 }
 
 function applyTheme() {
-  const t = localStorage.getItem('theme') || 'dark';
+  const t = localStorage.getItem('theme') || 'light';
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'dark' ? '#171717' : '#F7F7F7');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'dark' ? '#171717' : '#F7F7F5');
 }
 
 /* =================== Connexion =================== */
@@ -396,13 +396,15 @@ export function projectForm(existing) {
 function projectCard(p) {
   const pr = projectProgress(p.id);
   const dd = daysUntil(p.data.due);
-  const due = p.data.due ? `<span class="due ${dd !== null && dd < 0 ? 'late' : dd !== null && dd <= 7 ? 'soon' : ''}">${icon('calendar')}${fdate(p.data.due)}</span>` : '';
+  const dueTxt = p.data.due ? new Date(p.data.due + 'T12:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }).replace('/', '.') : '—';
   return `<a class="pcard" href="#/p/${p.id}">
-    <div class="pcard-img" data-img="${esc(p.data.cover || '')}">${p.data.cover ? '' : `<div class="pcard-ph">${icon('projects')}</div>`}<span class="chip st-${p.data.status || 'preparer'}">${statusLabel(p.data.status)}</span></div>
+    <div class="pcard-img" data-img="${esc(p.data.cover || '')}">${p.data.cover ? '' : `<div class="pcard-ph">${icon('projects')}</div>`}</div>
     <div class="pcard-body">
+      <span class="chip st-${p.data.status || 'preparer'}">${statusLabel(p.data.status)}</span>
       <div class="pcard-title">${esc(itemTitle(p))}</div>
-      <div class="pcard-meta">${p.data.client ? `<span>${esc(p.data.client)}</span>` : '<span class="muted">Sans client</span>'}${due}</div>
-      ${pr.total ? `<div class="pcard-prog">${bar(pr.pct)}<small>${pr.done}/${pr.total}</small></div>` : ''}
+      <div class="pcard-sub">${p.data.client ? esc(p.data.client) : 'Sans client'}</div>
+      <div class="kv"><span>Avancement<b>${pr.total ? `${pr.done}/${pr.total}` : '—'}</b></span><span>Livraison<b class="${dd !== null && dd <= 7 ? 'r' : ''}">${dueTxt}</b></span></div>
+      ${pr.total ? bar(pr.pct, 'card-bar') : ''}
     </div></a>`;
 }
 
@@ -417,16 +419,17 @@ function viewDashboard() {
   const today = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   main().innerHTML = `<div class="page dash">
-    <div class="dash-head"><p class="eyebrow">${esc(today)}</p><h1 class="h1">Atelier</h1></div>
+    <div class="dash-head"><h1 class="dash-title">Atelier<br><em>Guigui</em></h1><span class="ref">${esc(new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('/', '.'))}</span></div>
+    <div class="rule"></div>
 
     ${inbox ? `<a class="inbox-banner" href="#/inbox">${icon('inbox')}<span><b>${inbox} élément${inbox > 1 ? 's' : ''} à ranger</b><small>Notes et photos créées rapidement</small></span>${icon('chevron')}</a>` : ''}
 
-    <section class="block"><div class="block-head"><h2>Mes projets en cours</h2>${active.length ? `<a href="#/projets" class="more">Tous ${icon('chevron')}</a>` : ''}</div>
-      ${active.length ? `<div class="hscroll">${active.slice(0, 8).map(projectCard).join('')}<button class="pcard pcard-new" data-newproj>${icon('plus')}<span>Nouveau projet</span></button></div>`
+    <section class="block"><div class="block-head"><h2>Projets en cours</h2>${active.length ? `<span class="n">${String(active.length).padStart(2, '0')}</span>` : ''}${active.length ? `<a href="#/projets" class="more">Tous ${icon('chevron')}</a>` : ''}</div>
+      ${active.length ? `<div class="pstack">${active.slice(0, 6).map(projectCard).join('')}</div><button class="btn ghost new-line" data-newproj>${icon('plus')}<span>Nouveau projet</span></button>`
         : `<div class="welcome"><h3>Bienvenue dans l'atelier</h3><p>Commencez par créer un projet : un chantier, un meuble ou une commande. Vous y rangerez ensuite listes, notes et photos.</p><button class="btn primary" data-newproj>${icon('plus')}<span>Créer mon premier projet</span></button></div>`}
     </section>
 
-    ${lists.length ? `<section class="block"><div class="block-head"><h2>À terminer</h2></div>
+    ${lists.length ? `<section class="block"><div class="block-head"><h2>À terminer</h2><span class="n">${String(lists.length).padStart(2, '0')}</span></div>
       <div class="card-list">${lists.map(({ l, p }) => `<a class="line" href="#/l/${l.id}"><span class="line-ic">${icon('list')}</span><span class="line-main"><b>${esc(itemTitle(l))}</b><small>${esc(placeLabel(l))} · encore ${p.left}</small>${bar(p.pct, 'mini')}</span>${icon('chevron')}</a>`).join('')}</div></section>` : ''}
 
     ${notes.length ? `<section class="block"><div class="block-head"><h2>Dernières notes</h2><a href="#/notes" class="more">Toutes ${icon('chevron')}</a></div>
