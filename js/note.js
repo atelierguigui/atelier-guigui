@@ -12,7 +12,7 @@ export function renderNote(root, id, ctx) {
 
   root.innerHTML = `<div class="page note-page">
     <div class="page-head sub"><a class="icon-btn" href="${up}" aria-label="Retour">${icon('back')}</a>
-      <button class="place-btn grow" id="nplace">${icon('folder', 'tiny')}<span>${esc(placeLabel(note))}</span>${icon('down', 'tiny')}</button>
+      <button class="place-btn grow ${note.project_id ? '' : 'todo-place'}" id="nplace">${icon(note.project_id ? 'folder' : 'inbox', 'tiny')}<span>${note.project_id ? esc(placeLabel(note)) : 'Ranger'}</span>${icon('down', 'tiny')}</button>
       <span class="saved" id="nsaved"></span>
       <button class="icon-btn ${note.data.pinned ? 'red' : ''}" id="npin" aria-label="Épingler">${icon('pin')}</button>
       <button class="icon-btn" id="nmore" aria-label="Actions">${icon('more')}</button></div>
@@ -140,7 +140,8 @@ export function renderNote(root, id, ctx) {
     const d = await pickDestination(store.get(id));
     if (d) await store.move(id, d);
     const n = store.get(id);
-    $('#nplace span').textContent = placeLabel(n);
+    $('#nplace span').textContent = n.project_id ? placeLabel(n) : 'Ranger';
+    $('#nplace').classList.toggle('todo-place', !n.project_id);
   };
   $('#nmore').onclick = async () => { await persist(); itemActions(store.get(id), { go: () => ctx.go(up) }); };
 

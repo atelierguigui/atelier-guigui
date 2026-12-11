@@ -582,3 +582,6 @@ body { background-color: var(--bg); background-image: linear-gradient(var(--grid
 .pstrip-add, .pstrip-ph { width: 96px; height: 96px; border: 1.5px solid var(--ink); background: var(--surface) center / cover no-repeat; }
 .pstrip-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-style: dashed; color: var(--red); font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .06em; }
 .pstrip-add .ic { width: 28px; height: 28px; }
+.create-hint { margin: 14px 2px 2px; }
+.create-hint b { color: var(--text); }
+.place-btn.todo-place, #lplace { color: var(--red); border: 1.5px dashed var(--red); margin-bottom: 4px; }

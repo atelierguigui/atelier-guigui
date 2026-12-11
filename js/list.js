@@ -2,7 +2,7 @@
 import { Sortable } from './vendor/libs.js';
 import { store, saveImage } from './store.js';
 import { esc, icon, $, $$, sheet, menu, promptBox, toast } from './ui.js';
-import { itemTitle, listTypeLabel, listProgress, entryDone, bar, pathOf, routeOf, itemActions, hydrateImages, LIST_TYPES } from './model.js';
+import { itemTitle, listTypeLabel, listProgress, entryDone, bar, pathOf, routeOf, itemActions, hydrateImages, LIST_TYPES, pickDestination } from './model.js';
 
 const newEntry = (p = {}) => ({ id: crypto.randomUUID(), text: '', done: false, ...p });
 const num = (v) => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
@@ -28,7 +28,7 @@ export function renderList(root, id, ctx) {
 
     root.innerHTML = `<div class="page list-page t-${type}">
       <div class="page-head sub"><a class="icon-btn" href="${up}" aria-label="Retour">${icon('back')}</a>
-        <div class="grow">${path.length ? `<nav class="crumbs">${path.map((x) => `<a href="${routeOf(x)}">${esc(itemTitle(x))}</a>`).join(icon('chevron', 'tiny'))}</nav>` : `<p class="eyebrow">${d.template ? 'Modèle' : d.inbox ? 'À classer' : 'Liste'}</p>`}
+        <div class="grow">${path.length ? `<nav class="crumbs">${path.map((x) => `<a href="${routeOf(x)}">${esc(itemTitle(x))}</a>`).join(icon('chevron', 'tiny'))}</nav>` : `${d.template ? '<p class="eyebrow">Modèle</p>' : `<button class="place-btn" id="lplace">${icon('inbox', 'tiny')}<span>À classer · Ranger</span>${icon('down', 'tiny')}</button>`}`}
           <h1 class="h1 editable" id="ltitle">${esc(itemTitle(list))}</h1></div>
         <button class="icon-btn" id="lmore" aria-label="Actions">${icon('more')}</button></div>
 
@@ -54,6 +54,7 @@ export function renderList(root, id, ctx) {
     hydrateImages(root);
     if (keepAdd || focusAdd) { const a = $('#add-text'); a.focus(); focusAdd = false; }
 
+    $('#lplace')?.addEventListener('click', async () => { const dd = await pickDestination(get()); if (dd) { await store.move(id, dd); toast('Liste rangée'); } });
     $('#ltitle').onclick = async () => { const v = await promptBox('Nom de la liste', { value: itemTitle(list) }); if (v) store.update(id, {}, { name: v }); };
     $('#lmore').onclick = async () => {
       const c = await menu(itemTitle(list), [

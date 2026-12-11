@@ -233,37 +233,24 @@ function currentPlace() {
 }
 
 function quickCreate(place = currentPlace()) {
-  const projects = store.byKind('project').filter((p) => !p.data.isTemplate && !['termine', 'archive'].includes(p.data.status))
-    .sort((x, y) => y.updated_at.localeCompare(x.updated_at));
+  // On crée d'abord ; on range après (sauf si l'on est déjà dans un projet).
   const inFolder = place?.parent_id ? store.get(place.parent_id) : null;
-  const current = place?.project_id || '';
+  const here = place ? itemTitle(store.get(place.project_id)) + (inFolder ? ' › ' + itemTitle(inFolder) : '') : '';
   const TILES = [
     { k: 'note', icon: 'note', label: 'Note', hint: 'Écrire, noter des cotes' },
-    { k: 'list', icon: 'list', label: 'Liste', hint: 'À cocher, matériel, pièces' },
     { k: 'photo', icon: 'camera', label: 'Photo', hint: 'Prendre ou importer' },
-    { k: 'folder', icon: 'folder', label: 'Dossier', hint: 'Ranger dans un projet', needsProject: true },
+    { k: 'list', icon: 'list', label: 'Liste', hint: 'À cocher, matériel, pièces' },
+    place ? { k: 'folder', icon: 'folder', label: 'Dossier', hint: 'Pour organiser le projet' }
+      : { k: 'project', icon: 'projects', label: 'Projet', hint: 'Chantier, meuble, commande' },
   ];
   sheet({
     title: place ? 'Ajouter' : 'Créer',
-    body: `${place ? '' : `<button class="create-project" data-k="project">${icon('projects')}<span><b>Nouveau projet</b><small>Un chantier, un meuble, une commande</small></span>${icon('chevron')}</button>
-      <div class="create-sep">ou ajouter</div>`}
-      <div class="create-grid">${TILES.map((t) => `<button class="create-tile" data-k="${t.k}" ${t.needsProject ? 'data-needs="1"' : ''}>${icon(t.icon)}<b>${t.label}</b><small>${t.hint}</small></button>`).join('')}</div>
-      <label class="field where"><span>Ranger dans</span>
-        <select class="input" id="cw">
-          <option value="">À classer (je rangerai plus tard)</option>
-          ${projects.map((p) => `<option value="${p.id}" ${p.id === current ? 'selected' : ''}>${esc(itemTitle(p))}${inFolder && p.id === current ? ' › ' + esc(itemTitle(inFolder)) : ''}</option>`).join('')}
-        </select></label>`,
-    onOpen: (el, api) => {
-      const sel = el.querySelector('#cw');
-      const refresh = () => el.querySelectorAll('[data-needs]').forEach((t) => t.disabled = !sel.value);
-      sel.onchange = refresh; refresh();
-      el.querySelectorAll('[data-k]').forEach((t) => t.onclick = () => {
-        const pid = sel.value;
-        const target = !pid ? null : { project_id: pid, parent_id: pid === current && inFolder ? inFolder.id : null };
-        api.close();
-        setTimeout(() => createKind(t.dataset.k, target), 230);
-      });
-    },
+    body: `<div class="create-grid">${TILES.map((t) => `<button class="create-tile" data-k="${t.k}">${icon(t.icon)}<b>${t.label}</b><small>${t.hint}</small></button>`).join('')}</div>
+      <p class="muted small create-hint">${place ? `Sera ajouté dans <b>${esc(here)}</b>.` : 'Vous choisirez où le ranger ensuite.'}</p>`,
+    onOpen: (el, api) => el.querySelectorAll('[data-k]').forEach((t) => t.onclick = () => {
+      api.close();
+      setTimeout(() => createKind(t.dataset.k, place || null), 230);
+    }),
   });
 }
 
@@ -297,11 +284,20 @@ async function addPhotos(target, inbox, { capture } = {}) {
   const files = await pickFiles({ multiple: mode !== 'cam', capture: mode === 'cam' });
   if (!files.length) return;
   toast(files.length > 1 ? `Ajout de ${files.length} photos…` : 'Ajout de la photo…');
+  const created = [];
   for (const f of files) {
     const path = await saveImage(f);
-    await store.create('photo', { ...target, data: { path, caption: '', inbox } });
+    created.push(await store.create('photo', { ...target, data: { path, caption: '', inbox } }));
   }
-  toast(inbox ? 'Photo ajoutée dans « À classer »' : 'Photo ajoutée');
+  if (inbox) {
+    toast(created.length > 1 ? `${created.length} photos dans « À classer »` : 'Photo dans « À classer »', {
+      action: 'Ranger', ms: 7000,
+      onAction: async () => {
+        const d = await pickDestination(created[0]);
+        if (d) { for (const c of created) await store.move(c.id, d); toast(created.length > 1 ? 'Photos rangées' : 'Photo rangée'); }
+      },
+    });
+  } else toast('Photo ajoutée');
 }
 
 function newListDialog(target, inbox) {
