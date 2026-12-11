@@ -665,3 +665,7 @@ body { background-color: var(--bg); background-image: linear-gradient(var(--grid
 .link-btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--muted); font: 600 13px var(--head); text-transform: uppercase; letter-spacing: .08em; min-height: 40px; }
 .buy-banner.empty b { color: var(--muted); }
 .buy-banner.empty > .ic:first-child { color: var(--muted); }
+/* vraies notifications : seulement s'il y a du nouveau */
+.ptab em.dot, .ftile em.dot { position: absolute; top: 5px; right: 5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px !important; background: var(--red); color: #fff; font: 700 10.5px/18px var(--body); font-style: normal; text-align: center; box-shadow: 0 0 0 2px var(--surface); }
+.ftile em.dot { right: 36px; top: 9px; }
+@media (min-width: 640px) { .ptab em.dot { position: absolute; } }

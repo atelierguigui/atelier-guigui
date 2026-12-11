@@ -1,6 +1,6 @@
 // Atelier Guigui — démarrage, navigation et écrans principaux.
 import { Sortable } from './vendor/libs.js';
-import { store, sb, DEMO, status, onStatus, sync, loadLocal, startSyncLoop, saveImage, imageUrl } from './store.js';
+import { DEVICE, store, sb, DEMO, status, onStatus, sync, loadLocal, startSyncLoop, saveImage, imageUrl } from './store.js';
 import { esc, icon, $, $$, toast, sheet, menu, promptBox, confirmBox, fdate, daysUntil, ago, pickFiles } from './ui.js';
 import {
   STATUS, statusLabel, LIST_TYPES, PROJECT_TEMPLATES, SECTIONS, sectionOf, itemTitle, itemRow, itemActions, hydrateImages, listProgress,
@@ -496,7 +496,8 @@ function contentsBlock(parentId, projectId, section, title = 'Contenu') {
   const others = kids.filter((k) => k.kind !== 'folder');
   const tile = (f) => {
     const n = store.children(f.id).length;
-    return `<div class="ftile" data-id="${f.id}"><a href="#/f/${f.id}">${icon('folder')}<b>${esc(itemTitle(f))}</b><small>${n ? n + ' élément' + (n > 1 ? 's' : '') : 'Vide'}</small></a><button class="ftile-more" data-more="${f.id}" aria-label="Actions">${icon('more')}</button></div>`;
+    const nw = newInFolder(f.id);
+    return `<div class="ftile" data-id="${f.id}"><a href="#/f/${f.id}">${nw ? `<em class="dot" title="Nouveau">${nw}</em>` : ''}${icon('folder')}<b>${esc(itemTitle(f))}</b><small>${n ? n + ' élément' + (n > 1 ? 's' : '') : 'Vide'}</small></a><button class="ftile-more" data-more="${f.id}" aria-label="Actions">${icon('more')}</button></div>`;
   };
   return `<div class="block-head"><h2>${esc(title)}</h2><button class="btn primary small" data-addhere>${icon('plus')}<span>Ajouter</span></button></div>
     ${folders.length ? `<div class="fgrid" id="fgrid">${folders.map(tile).join('')}</div>` : ''}
@@ -519,6 +520,23 @@ function bindAdd(place) {
 }
 
 const projTab = new Map();
+// « Nouveau » = ajouté depuis la dernière ouverture (mémorisé sur l'appareil)
+const SEEN_BASE = (() => { try { let b = localStorage.getItem('seenBase'); if (!b) { b = new Date().toISOString(); localStorage.setItem('seenBase', b); } return b; } catch { return new Date().toISOString(); } })();
+const seenGet = (k) => { try { return localStorage.getItem('seen:' + k) || SEEN_BASE; } catch { return SEEN_BASE; } };
+const seenSet = (k) => { try { localStorage.setItem('seen:' + k, new Date().toISOString()); } catch {} };
+const rootOf = (it, pid) => { let cur = it, g = 0; while (cur.parent_id && g++ < 30) { const up = store.get(cur.parent_id); if (!up) break; cur = up; } return cur.project_id === pid ? cur : null; };
+function newIn(pid, tab) {
+  const since = seenGet(pid + ':' + tab);
+  return store.list((it) => it.project_id === pid && it.kind !== 'folder' && it.created_at > since && it.data?.by !== DEVICE).filter((it) => {
+    if (tab === 'notes') return it.kind === 'note';
+    if (it.kind === 'note') return false;
+    const r = rootOf(it, pid); return r && sectionOf(r) === tab;
+  }).length;
+}
+function newInFolder(fid) {
+  const since = seenGet(fid);
+  return store.descendants(fid).filter((d) => d.kind !== 'folder' && d.created_at > since && d.data?.by !== DEVICE).length;
+}
 function viewProject(id) {
   const p = store.alive(id);
   if (!p || p.kind !== 'project') { main().innerHTML = notFound(); return; }
@@ -557,13 +575,14 @@ function viewProject(id) {
       <div class="hero-text">${d.isTemplate ? '<span class="chip big st-termine">Modèle</span>' : `<button class="chip st-${d.status || 'preparer'} big" id="p-status">${statusLabel(d.status)} ${icon('down', 'tiny')}</button>`}<h1 class="h1">${esc(itemTitle(p))}</h1>
         ${pr.total ? `<div class="hero-prog">${bar(pr.pct)}<small>${pr.pct} % des listes</small></div>` : ''}</div>
     </div>
-    <nav class="ptabs">${SECTIONS.map((x) => `<button class="ptab ${x.v === tab ? 'on' : ''}" data-tab="${x.v}">${icon(x.icon)}<span>${x.label}</span>${count(x.v) ? `<em>${count(x.v)}</em>` : ''}</button>`).join('')}</nav>
+    <nav class="ptabs">${SECTIONS.map((x) => `<button class="ptab ${x.v === tab ? 'on' : ''}" data-tab="${x.v}">${icon(x.icon)}<span>${x.label}</span>${x.v !== tab && newIn(id, x.v) ? `<em class="dot" title="Nouveau">${newIn(id, x.v)}</em>` : ''}</button>`).join('')}</nav>
     <p class="muted small tab-hint">${esc(cur.hint)}</p>
     ${tab === 'infos' ? infos : ''}
     ${tab === 'notes' ? notesBlock(id) : `<section class="block">${contentsBlock(null, id, tab, tab === 'infos' ? 'Documents' : cur.label)}</section>`}
   </div>`;
   ['#p-newnote', '#p-newnote2'].forEach((sel) => $(sel)?.addEventListener('click', () => createKind('note', { project_id: id, parent_id: null })));
   bindAdd({ project_id: id, parent_id: null, section: tab });
+  seenSet(id + ':' + tab);
   $$('[data-tab]').forEach((b) => b.onclick = () => { projTab.set(id, b.dataset.tab); route(true); });
   $('#p-edit2')?.addEventListener('click', () => projectForm(p));
   $('#p-edit').onclick = () => projectForm(p);
@@ -617,6 +636,7 @@ function viewFolder(id) {
       <button class="icon-btn" data-more="${f.id}" aria-label="Actions">${icon('more')}</button></div>
     <section class="block">${contentsBlock(f.id, f.project_id)}</section></div>`;
   bindAdd({ project_id: f.project_id, parent_id: f.id });
+  seenSet(f.id);
 }
 
 /* =================== Carnet, listes, photos, à classer =================== */

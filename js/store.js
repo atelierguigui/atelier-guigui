@@ -58,6 +58,8 @@ function setStatus(p) { Object.assign(status, p); statusListeners.forEach((fn) =
 export const onStatus = (fn) => { statusListeners.add(fn); fn(status); return () => statusListeners.delete(fn); };
 
 export const uid = () => crypto.randomUUID();
+// identifiant de cet appareil : sert à ne pas se notifier soi-même
+export const DEVICE = (() => { try { let d = localStorage.getItem('device'); if (!d) { d = crypto.randomUUID().slice(0, 8); localStorage.setItem('device', d); } return d; } catch { return 'x'; } })();
 const nowIso = () => new Date().toISOString();
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -113,7 +115,7 @@ export const store = {
   async create(kind, { data = {}, parent_id = null, project_id = null, position } = {}) {
     const siblings = this.children(parent_id, project_id);
     const it = {
-      id: uid(), kind, parent_id, project_id, data,
+      id: uid(), kind, parent_id, project_id, data: { ...data, by: DEVICE },
       position: position ?? (siblings.length ? Math.max(...siblings.map((s) => s.position)) + 1 : 0),
       created_at: nowIso(), updated_at: nowIso(), deleted_at: null,
     };
