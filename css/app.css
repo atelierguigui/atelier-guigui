@@ -585,3 +585,16 @@ body { background-color: var(--bg); background-image: linear-gradient(var(--grid
 .create-hint { margin: 14px 2px 2px; }
 .create-hint b { color: var(--text); }
 .place-btn.todo-place, #lplace { color: var(--red); border: 1.5px dashed var(--red); margin-bottom: 4px; }
+/* panneau « Ranger dans » : projets repliés, dossiers dépliables */
+.drow { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); padding-left: calc(var(--d, 0) * 22px); }
+.dpick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 8px; text-align: left; font-weight: 500; }
+.dpick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dpick .ic { color: var(--muted); }
+.dpick.strong { font-weight: 700; }
+.dpick.strong .ic { color: var(--red); }
+.dpick:active, .dtoggle:active { background: var(--surface-2); }
+.dtoggle { display: flex; align-items: center; gap: 4px; padding: 0 12px; color: var(--muted); border-left: 1px solid var(--line); }
+.dtoggle small { font: 600 12px var(--body); }
+.dtoggle .ic { transition: transform .15s; }
+.dtoggle.open .ic { transform: rotate(180deg); }
+.dkids { background: var(--surface-2); }

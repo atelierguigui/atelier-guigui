@@ -170,28 +170,40 @@ export async function saveListTemplate(list) {
 /* ---------- Choisir un emplacement ---------- */
 export function pickDestination(moving) {
   const blocked = new Set(moving ? [moving.id, ...store.descendantsAll(moving.id).map((d) => d.id)] : []);
-  const folderTree = (parentId, projectId, depth) => store.children(parentId, projectId)
-    .filter((c) => c.kind === 'folder' && !blocked.has(c.id))
-    .map((f) => `<button class="dest" style="--d:${depth}" data-p="${f.id}" data-proj="${projectId || ''}">${icon('folder')}<span>${esc(itemTitle(f))}</span></button>${folderTree(f.id, projectId, depth + 1)}`).join('');
-  const projects = store.byKind('project').filter((p) => p.data.status !== 'archive')
-    .sort((a, b) => itemTitle(a).localeCompare(itemTitle(b)));
+  const subFolders = (parentId, projectId) => store.children(parentId, projectId).filter((c) => c.kind === 'folder' && !blocked.has(c.id));
+  // un niveau = une ligne ; la flèche déplie ce qu'il y a dedans
+  const node = (it, projectId, depth) => {
+    const kids = subFolders(it.kind === 'project' ? null : it.id, projectId);
+    return `<div class="dnode">
+      <div class="drow" style="--d:${depth}">
+        <button class="dpick ${it.kind === 'project' ? 'strong' : ''}" data-p="${it.kind === 'project' ? '' : it.id}" data-proj="${projectId}">${icon(it.kind === 'project' ? 'projects' : 'folder')}<span>${esc(itemTitle(it))}</span></button>
+        ${kids.length ? `<button class="dtoggle" aria-label="Voir les dossiers"><small>${kids.length}</small>${icon('down')}</button>` : ''}
+      </div>
+      ${kids.length ? `<div class="dkids" hidden>${kids.map((k) => node(k, projectId, depth + 1)).join('')}</div>` : ''}
+    </div>`;
+  };
+  const projects = store.byKind('project').filter((p) => !p.data.isTemplate && p.data.status !== 'archive')
+    .sort((a, b) => (a.data.status === 'termine') - (b.data.status === 'termine') || b.updated_at.localeCompare(a.updated_at));
   const body = `<div class="dest-list">
-    <button class="dest" data-inbox="1">${icon('inbox')}<span>À classer</span></button>
-    ${projects.length ? '<div class="dest-sep">Projets</div>' : ''}
-    ${projects.map((p) => `<button class="dest strong" data-proj="${p.id}">${icon('projects')}<span>${esc(itemTitle(p))}</span></button>${folderTree(null, p.id, 1)}`).join('')}
+    <div class="drow"><button class="dpick" data-inbox="1">${icon('inbox')}<span>À classer</span></button></div>
+    ${projects.length ? '<div class="dest-sep">Projets</div>' : '<p class="muted small">Aucun projet pour l\'instant.</p>'}
+    ${projects.map((p) => node(p, p.id, 0)).join('')}
   </div>`;
   return new Promise((resolve) => {
     let done = false;
     const s = sheet({
       title: 'Ranger dans…', body,
-      onOpen: (el, api) => el.querySelectorAll('.dest').forEach((b) => b.onclick = async () => {
-        done = true; api.close();
-        if (b.dataset.inbox) {
-          await store.move(moving.id, { parent_id: null, project_id: null });
-          await store.update(moving.id, {}, { inbox: true });
-          resolve(null);
-        } else resolve({ parent_id: b.dataset.p || null, project_id: b.dataset.proj || null });
-      }),
+      onOpen: (el, api) => {
+        el.querySelectorAll('.dtoggle').forEach((t) => t.onclick = () => {
+          const kids = t.closest('.dnode').querySelector(':scope > .dkids');
+          kids.hidden = !kids.hidden; t.classList.toggle('open', !kids.hidden);
+        });
+        el.querySelectorAll('.dpick').forEach((b) => b.onclick = async () => {
+          done = true; api.close();
+          if (b.dataset.inbox) { await store.move(moving.id, { parent_id: null, project_id: null }); resolve(null); }
+          else resolve({ parent_id: b.dataset.p || null, project_id: b.dataset.proj || null });
+        });
+      },
     });
     s.onClose = () => { if (!done) resolve(null); };
   });
