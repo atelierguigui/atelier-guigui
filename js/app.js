@@ -507,7 +507,8 @@ function viewProject(id) {
   const allNotes = store.list((it) => it.kind === 'note' && it.project_id === id);
   const count = (v) => v === 'notes' ? allNotes.length : roots.filter((r) => sectionOf(r) === v).length;
   const notesBlock = () => `<section class="block"><div class="block-head"><h2>Notes</h2><button class="btn primary small" id="p-newnote">${icon('plus')}<span>Nouvelle note</span></button></div>
-    ${allNotes.length ? `<div class="rows">${allNotes.sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at)).map((n) => itemRow(n)).join('')}</div>`
+    <p class="muted small">Une note peut être rangée dans un dossier du projet (bouton « Ranger » en haut de la note) : elle reste aussi visible ici.</p>
+    ${allNotes.length ? `<div class="rows">${allNotes.sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at)).map((n) => itemRow(n, { folderOnly: true })).join('')}</div>`
       : `<button class="empty-card add-empty" id="p-newnote2">${icon('plus')}<p>Pas encore de note.<br>Cotes, idées, échanges avec le client…</p></button>`}</section>`;
   const cur = SECTIONS.find((x) => x.v === tab);
   const infos = `<div class="facts">

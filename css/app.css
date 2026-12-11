@@ -627,3 +627,5 @@ body { background-color: var(--bg); background-image: linear-gradient(var(--grid
 .desc { margin-top: 10px; padding: 12px 14px; background: var(--surface); border: 1.5px solid var(--ink); }
 .desc small { display: block; font: 600 11px var(--head); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 4px; }
 .desc p { margin: 0; }
+.row-meta .place .ic { width: 13px; height: 13px; vertical-align: -2px; }
+.row-meta .muted-place { color: var(--faint); }

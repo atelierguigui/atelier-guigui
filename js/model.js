@@ -108,7 +108,7 @@ export function routeOf(it) {
 }
 
 /* ---------- Ligne d'élément ---------- */
-export function itemRow(it, { showPlace = false, handle = false } = {}) {
+export function itemRow(it, { showPlace = false, handle = false, folderOnly = false } = {}) {
   let meta = '';
   if (it.kind === 'list') {
     const p = listProgress(it);
@@ -122,6 +122,10 @@ export function itemRow(it, { showPlace = false, handle = false } = {}) {
     meta = `<span>${fdate(it.created_at)}</span>`;
   }
   if (showPlace) meta = `<span class="place">${esc(placeLabel(it))}</span>` + meta;
+  if (folderOnly) {
+    const f = pathOf(it).filter((x) => x.kind === 'folder');
+    meta = (f.length ? `<span class="place">${icon('folder', 'tiny')} ${esc(f.map(itemTitle).join(' › '))}</span>` : `<span class="place muted-place">Non rangée</span>`) + meta;
+  }
   const thumb = it.kind === 'photo'
     ? `<div class="row-thumb" data-img="${esc(it.data.path)}"></div>`
     : `<div class="row-ic k-${it.kind}">${icon(KIND_ICON[it.kind])}</div>`;
