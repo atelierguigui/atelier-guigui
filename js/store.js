@@ -131,7 +131,7 @@ export const store = {
     if (!it) return;
     const all = [it, ...this.descendants(id)];
     const siblings = this.children(parent_id, project_id);
-    await persist({ ...it, parent_id, project_id, data: { ...it.data, inbox: false }, position: siblings.length ? Math.max(...siblings.map((s) => s.position)) + 1 : 0 });
+    await persist({ ...it, parent_id: project_id ? parent_id : null, project_id, data: { ...it.data, inbox: !project_id }, position: siblings.length ? Math.max(...siblings.map((s) => s.position)) + 1 : 0 });
     for (const d of all.slice(1)) if (d.project_id !== project_id) await persist({ ...d, project_id });
   },
   async remove(id) {
@@ -212,6 +212,19 @@ export const store = {
     notify();
   },
   exportAll() { return [...items.values()].map(publicRow); },
+  // Règle : tout élément est soit dans un projet, soit « À classer »
+  async normalize() {
+    const fix = [];
+    items.forEach((it) => {
+      if (it.deleted_at || it.kind === 'project' || it.data?.template) return;
+      if (!it.project_id && (!it.data?.inbox || it.parent_id)) {
+        const parent = it.parent_id ? items.get(it.parent_id) : null;
+        if (parent && !parent.project_id && parent.kind === 'folder' && !parent.deleted_at) return; // rangé dans un dossier déjà à classer
+        fix.push(it);
+      } else if (it.project_id && it.data?.inbox) fix.push(it);
+    });
+    for (const it of fix) await persist({ ...it, data: { ...it.data, inbox: !it.project_id } });
+  },
 };
 
 function collectPaths(it) {

@@ -78,7 +78,7 @@ export function pathOf(it) {
 export function placeLabel(it) {
   if (it.data?.inbox) return 'À classer';
   const p = pathOf(it);
-  if (!p.length) return 'Sans projet';
+  if (!p.length) return 'À classer';
   return p.map(itemTitle).join(' › ');
 }
 export function routeOf(it) {
@@ -175,11 +175,8 @@ export function pickDestination(moving) {
     .map((f) => `<button class="dest" style="--d:${depth}" data-p="${f.id}" data-proj="${projectId || ''}">${icon('folder')}<span>${esc(itemTitle(f))}</span></button>${folderTree(f.id, projectId, depth + 1)}`).join('');
   const projects = store.byKind('project').filter((p) => p.data.status !== 'archive')
     .sort((a, b) => itemTitle(a).localeCompare(itemTitle(b)));
-  const generalFolders = folderTree(null, null, 1);
   const body = `<div class="dest-list">
     <button class="dest" data-inbox="1">${icon('inbox')}<span>À classer</span></button>
-    <button class="dest" data-general="1">${icon('note')}<span>${moving?.kind === 'note' ? 'Carnet (sans projet)' : 'Général (sans projet)'}</span></button>
-    ${generalFolders}
     ${projects.length ? '<div class="dest-sep">Projets</div>' : ''}
     ${projects.map((p) => `<button class="dest strong" data-proj="${p.id}">${icon('projects')}<span>${esc(itemTitle(p))}</span></button>${folderTree(null, p.id, 1)}`).join('')}
   </div>`;
@@ -193,8 +190,7 @@ export function pickDestination(moving) {
           await store.move(moving.id, { parent_id: null, project_id: null });
           await store.update(moving.id, {}, { inbox: true });
           resolve(null);
-        } else if (b.dataset.general) resolve({ parent_id: null, project_id: null });
-        else resolve({ parent_id: b.dataset.p || null, project_id: b.dataset.proj || null });
+        } else resolve({ parent_id: b.dataset.p || null, project_id: b.dataset.proj || null });
       }),
     });
     s.onClose = () => { if (!done) resolve(null); };

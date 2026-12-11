@@ -129,6 +129,8 @@ function startApp() {
   store.subscribe(() => { updateCounts(); if (current.live !== false) route(true); });
   route();
   updateCounts();
+  store.normalize();
+  setTimeout(() => store.normalize(), 6000);
 }
 
 function renderSync(s) {
@@ -267,7 +269,7 @@ function quickCreate(place = currentPlace()) {
 
 export async function createKind(kind, place) {
   const target = place || { parent_id: null, project_id: null };
-  const inbox = !place;
+  const inbox = !target.project_id;
   if (kind === 'project') return projectForm();
   if (kind === 'note') {
     const it = await store.create('note', { ...target, data: { title: '', body: '', inbox } });
@@ -552,30 +554,20 @@ function viewFolder(id) {
 let noteQuery = '', noteFilter = 'toutes';
 function viewNotes() {
   let notes = store.byKind('note');
-  const folders = store.list((it) => it.kind === 'folder' && !it.project_id && !it.parent_id);
   if (noteFilter === 'epinglees') notes = notes.filter((n) => n.data.pinned);
-  else if (noteFilter === 'carnet') notes = notes.filter((n) => !n.project_id && !n.data.inbox);
+  else if (noteFilter === 'aclasser') notes = notes.filter((n) => !n.project_id);
   else if (noteFilter === 'projets') notes = notes.filter((n) => n.project_id);
-  else if (noteFilter.startsWith('f:')) notes = notes.filter((n) => n.parent_id === noteFilter.slice(2));
   const q = noteQuery.toLowerCase();
   if (q) notes = notes.filter((n) => (itemTitle(n) + ' ' + plainText(n.data.body)).toLowerCase().includes(q));
   notes.sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at));
   main().innerHTML = `<div class="page">
     <div class="page-head"><h1 class="h1">Mes notes</h1><button class="btn primary" id="nn">${icon('plus')}<span>Nouvelle note</span></button></div>
     <div class="toolbar"><div class="searchbox">${icon('search')}<input class="input" id="nq" placeholder="Rechercher dans les notes…" value="${esc(noteQuery)}"></div></div>
-    <div class="chips">${[['toutes', 'Toutes'], ['epinglees', 'Épinglées'], ['carnet', 'Carnet'], ['projets', 'Dans un projet']].map(([v, l]) => `<button class="chip-btn ${noteFilter === v ? 'on' : ''}" data-f="${v}">${l}</button>`).join('')}
-      ${folders.map((f) => `<button class="chip-btn ${noteFilter === 'f:' + f.id ? 'on' : ''}" data-f="f:${f.id}">${icon('folder', 'tiny')}${esc(itemTitle(f))}</button>`).join('')}
-      <button class="chip-btn add" id="nf">${icon('plus', 'tiny')}Dossier</button></div>
+    <div class="chips">${[['toutes', 'Toutes'], ['epinglees', 'Épinglées'], ['projets', 'Dans un projet'], ['aclasser', 'À classer']].map(([v, l]) => `<button class="chip-btn ${noteFilter === v ? 'on' : ''}" data-f="${v}">${l}</button>`).join('')}</div>
     ${notes.length ? `<div class="rows">${notes.map((n) => itemRow(n, { showPlace: true })).join('')}</div>` : '<div class="empty-card"><p>Aucune note ici.</p></div>'}
   </div>`;
-  $('#nn').onclick = async () => {
-    const parent = noteFilter.startsWith('f:') ? noteFilter.slice(2) : null;
-    const it = await store.create('note', { parent_id: parent, data: { title: '', body: '', inbox: false } });
-    location.hash = '#/n/' + it.id;
-  };
-  $('#nf').onclick = async () => { const name = await promptBox('Nouveau dossier du carnet'); if (name) { const f = await store.create('folder', { data: { name } }); noteFilter = 'f:' + f.id; route(true); } };
+  $('#nn').onclick = () => createKind('note', null);
   $$('[data-f]').forEach((b) => b.onclick = () => { noteFilter = b.dataset.f; route(true); });
-  $$('[data-f^="f:"]').forEach((b) => b.oncontextmenu = (e) => { e.preventDefault(); itemActions(store.get(b.dataset.f.slice(2))); });
   const inp = $('#nq');
   inp.oninput = () => { noteQuery = inp.value; route(true); const i = $('#nq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
 }
