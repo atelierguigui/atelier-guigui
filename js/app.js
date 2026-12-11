@@ -536,7 +536,16 @@ function viewProject(id) {
     if (c === 'dup') { const n = await store.duplicate(id); location.hash = '#/p/' + n.id; }
     if (c === 'tpl') {
       if (d.isTemplate) await store.update(id, {}, { isTemplate: false });
-      else { const n = await store.duplicate(id, { suffix: '' }); await store.update(n.id, {}, { isTemplate: true, name: 'Modèle – ' + itemTitle(p), client: '', phone: '', email: '', address: '' }); toast('Modèle créé : il apparaîtra à la création d\'un projet'); }
+      else {
+        const n = await store.duplicate(id, { suffix: '' });
+        await store.update(n.id, {}, { isTemplate: true, status: 'preparer', name: 'Modèle – ' + itemTitle(p), client: '', phone: '', email: '', address: '', start: '', due: '', cover: null });
+        // listes remises à zéro, photos non reprises
+        for (const d of store.descendants(n.id)) {
+          if (d.kind === 'list') await store.update(d.id, {}, { entries: (d.data.entries || []).map((e) => ({ ...e, done: false, made: 0, have: 0 })) });
+          if (d.kind === 'photo') await store.remove(d.id);
+        }
+        toast('Modèle créé : il apparaîtra à la création d\'un projet');
+      }
     }
     if (c === 'arch') store.update(id, {}, { status: d.status === 'archive' ? 'termine' : 'archive' });
     if (c === 'del' && await confirmBox(`Mettre le projet « ${itemTitle(p)} » et tout son contenu à la corbeille ?`, { ok: 'Mettre à la corbeille', danger: true })) {
