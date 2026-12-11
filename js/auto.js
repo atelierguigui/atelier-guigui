@@ -1,0 +1,102 @@
+// Automatisations : liste d'achats globale, « À faire » des notes, alertes, statut des projets.
+import { store } from './store.js';
+import { entryDone, itemTitle, listProgress, projectProgress } from './model.js';
+import { daysUntil, toast } from './ui.js';
+
+const openProject = (pid) => {
+  const p = pid && store.alive(pid);
+  return !pid || (p && !p.data.isTemplate && !['archive'].includes(p.data.status));
+};
+
+/* ---------- Liste d'achats : tout le matériel pas encore disponible ---------- */
+export function shoppingItems() {
+  const out = [];
+  store.list((it) => it.kind === 'list' && it.data.type === 'materiel' && !it.data.template && openProject(it.project_id)).forEach((list) => {
+    let section = '';
+    (list.data.entries || []).forEach((e) => {
+      if (e.section) { section = e.text; return; }
+      if (entryDone('materiel', e)) return;
+      const need = +e.need || 0, have = +e.have || 0;
+      out.push({ list, entry: e, section, missing: need ? Math.max(0, need - have) : null, project: list.project_id ? store.get(list.project_id) : null });
+    });
+  });
+  return out;
+}
+export async function updateEntry(listId, entryId, patch) {
+  const list = store.get(listId);
+  if (!list) return;
+  await store.update(listId, {}, { entries: list.data.entries.map((e) => (e.id === entryId ? { ...e, ...patch } : e)) });
+}
+
+/* ---------- « À faire » : cases non cochées écrites dans les notes ---------- */
+export function noteTodos() {
+  const out = [];
+  store.list((it) => it.kind === 'note' && openProject(it.project_id)).forEach((note) => {
+    const body = note.data.body || '';
+    if (!body.includes('todo')) return;
+    const doc = new DOMParser().parseFromString(`<div>${body}</div>`, 'text/html');
+    doc.querySelectorAll('.todo').forEach((el, i) => {
+      if (el.dataset.done === 'true') return;
+      const text = el.textContent.trim();
+      if (text) out.push({ note, index: i, text, project: note.project_id ? store.get(note.project_id) : null });
+    });
+  });
+  return out.sort((a, b) => b.note.updated_at.localeCompare(a.note.updated_at));
+}
+export async function checkNoteTodo(noteId, index) {
+  const note = store.get(noteId);
+  if (!note) return;
+  const doc = new DOMParser().parseFromString(`<div id="r">${note.data.body || ''}</div>`, 'text/html');
+  const el = doc.querySelectorAll('.todo')[index];
+  if (!el) return;
+  el.dataset.done = 'true';
+  await store.update(noteId, {}, { body: doc.getElementById('r').innerHTML });
+}
+
+/* ---------- Alertes de l'accueil ---------- */
+function lastActivity(p) {
+  let last = p.updated_at;
+  store.descendants(p.id).forEach((d) => { if (d.updated_at > last) last = d.updated_at; });
+  return last;
+}
+export function alerts() {
+  const out = [];
+  store.byKind('project').filter((p) => !p.data.isTemplate && !['termine', 'archive'].includes(p.data.status)).forEach((p) => {
+    const dd = daysUntil(p.data.due);
+    if (dd !== null && dd < 0) out.push({ p, level: 'late', text: `Livraison dépassée de ${-dd} jour${-dd > 1 ? 's' : ''}`, sort: dd });
+    else if (dd !== null && dd <= 7) out.push({ p, level: 'soon', text: dd === 0 ? 'Livraison aujourd\'hui' : dd === 1 ? 'Livraison demain' : `Livraison dans ${dd} jours`, sort: dd });
+    if (p.data.status === 'en_cours' && (dd === null || dd > 7)) {
+      const idle = Math.floor((Date.now() - new Date(lastActivity(p))) / 86400000);
+      if (idle >= 14) out.push({ p, level: 'idle', text: `Sans nouvelles depuis ${idle} jours`, sort: 100 });
+    }
+  });
+  return out.sort((a, b) => a.sort - b.sort);
+}
+
+/* ---------- Statut automatique des projets ---------- */
+let running = false;
+export async function autoStatus() {
+  if (running) return;
+  running = true;
+  try {
+    for (const p of store.byKind('project')) {
+      if (p.data.isTemplate) continue;
+      const lists = store.list((it) => it.kind === 'list' && it.project_id === p.id && !it.data.template);
+      const started = lists.some((l) => (l.data.entries || []).some((e) => !e.section && (e.done || +e.made > 0 || (l.data.type !== 'materiel' && +e.have > 0))));
+      // 1) premier élément coché : le projet passe « En cours »
+      if ((p.data.status || 'preparer') === 'preparer' && started && !p.data.autoStarted) {
+        await store.update(p.id, {}, { status: 'en_cours', autoStarted: true });
+        toast(`« ${itemTitle(p)} » est passé en cours`);
+      }
+      // 2) toutes les listes terminées : on propose de clôturer (une seule fois)
+      const pr = projectProgress(p.id);
+      if (p.data.status === 'en_cours' && pr.total >= 3 && pr.done === pr.total && !p.data.askedDone) {
+        await store.update(p.id, {}, { askedDone: true });
+        toast(`Tout est terminé pour « ${itemTitle(p)} »`, { action: 'Marquer terminé', ms: 9000, onAction: () => store.update(p.id, {}, { status: 'termine' }) });
+      }
+      // si l'on décoche à nouveau, la question pourra être reposée plus tard
+      if (p.data.askedDone && pr.done < pr.total) await store.update(p.id, {}, { askedDone: false });
+    }
+  } finally { running = false; }
+}
+export { listProgress };

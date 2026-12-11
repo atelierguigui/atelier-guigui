@@ -10,6 +10,7 @@ import { renderList } from './list.js';
 import { renderNote } from './note.js';
 import { VERSION } from './config.js';
 import { seedTemplates } from './seed.js';
+import { shoppingItems, updateEntry, noteTodos, checkNoteTodo, alerts, autoStatus } from './auto.js';
 
 const main = () => $('#main');
 let current = { cleanup: null, route: '' };
@@ -98,6 +99,7 @@ const SIDE = [
   { r: '#/projets', label: 'Mes projets', icon: 'projects' },
   { r: '#/notes', label: 'Mes notes', icon: 'note' },
   { r: '#/listes', label: 'Mes listes', icon: 'list' },
+  { r: '#/achats', label: 'À acheter', icon: 'material' },
   { r: '#/photos', label: 'Mes photos', icon: 'photo' },
   { r: '#/inbox', label: 'À classer', icon: 'inbox' },
   { r: '#/recherche', label: 'Recherche', icon: 'search' },
@@ -127,7 +129,8 @@ function startApp() {
   $$('[data-new]').forEach((b) => b.onclick = () => quickCreate());
   onStatus(renderSync);
   window.onhashchange = route;
-  store.subscribe(() => { updateCounts(); if (current.live !== false) route(true); });
+  let autoT;
+  store.subscribe(() => { updateCounts(); if (current.live !== false) route(true); clearTimeout(autoT); autoT = setTimeout(autoStatus, 700); });
   route();
   updateCounts();
   store.normalize();
@@ -153,6 +156,8 @@ function renderSync(s) {
 function updateCounts() {
   const n = store.list((it) => it.data?.inbox).length;
   $$('[data-count="#/inbox"]').forEach((e) => { e.textContent = n || ''; });
+  const a = shoppingItems().length;
+  $$('[data-count="#/achats"]').forEach((e) => { e.textContent = a || ''; });
 }
 
 /* =================== Navigation =================== */
@@ -166,6 +171,7 @@ const ROUTES = [
   [/^#\/photo\/([\w-]+)$/, viewPhoto],
   [/^#\/notes$/, viewNotes],
   [/^#\/listes$/, viewLists],
+  [/^#\/achats$/, viewShopping],
   [/^#\/photos(\?.*)?$/, viewPhotos],
   [/^#\/inbox$/, viewInbox],
   [/^#\/recherche$/, viewSearch],
@@ -421,11 +427,17 @@ function viewDashboard() {
     .filter((x) => x.p.left > 0).sort((a, b) => b.l.updated_at.localeCompare(a.l.updated_at)).slice(0, 4);
   const notes = store.byKind('note').sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at)).slice(0, 3);
   const inbox = store.list((it) => it.data?.inbox).length;
+  const al = alerts();
+  const todos = noteTodos();
+  const buy = shoppingItems();
+  const buyProjects = new Set(buy.map((b) => b.list.project_id)).size;
   const today = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   main().innerHTML = `<div class="page dash">
     <div class="dash-head"><h1 class="dash-title">Atelier<br><em>Guigui</em></h1><span class="ref">${esc(new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('/', '.'))}</span></div>
     <div class="rule"></div>
+
+    ${al.length ? `<section class="alerts">${al.slice(0, 4).map((x) => `<a class="alert ${x.level}" href="#/p/${x.p.id}">${icon(x.level === 'idle' ? 'clock' : 'calendar')}<span><b>${esc(itemTitle(x.p))}</b><small>${esc(x.text)}</small></span>${icon('chevron')}</a>`).join('')}</section>` : ''}
 
     ${inbox ? `<a class="inbox-banner" href="#/inbox">${icon('inbox')}<span><b>${inbox} élément${inbox > 1 ? 's' : ''} à ranger</b><small>Notes et photos créées rapidement</small></span>${icon('chevron')}</a>` : ''}
 
@@ -434,6 +446,12 @@ function viewDashboard() {
         : `<div class="welcome"><h3>Bienvenue dans l'atelier</h3><p>Commencez par créer un projet : un chantier, un meuble ou une commande. Vous y rangerez ensuite listes, notes et photos.</p><button class="btn primary" data-newproj>${icon('plus')}<span>Créer mon premier projet</span></button></div>`}
     </section>
 
+    ${todos.length ? `<section class="block"><div class="block-head"><h2>À faire</h2><span class="n">${String(todos.length).padStart(2, '0')}</span></div>
+      <div class="card-list">${todos.slice(0, 8).map((t) => `<div class="line todo-line"><button class="check" data-todo="${t.note.id}:${t.index}" aria-label="Fait">${icon('check')}</button><a class="line-main" href="#/n/${t.note.id}"><b>${esc(t.text)}</b><small>${esc(t.project ? itemTitle(t.project) : 'À classer')} · ${esc(itemTitle(t.note))}</small></a></div>`).join('')}</div>
+      ${todos.length > 8 ? `<p class="muted small">… et ${todos.length - 8} autre(s) dans vos notes.</p>` : ''}</section>` : ''}
+
+    ${buy.length ? `<a class="buy-banner" href="#/achats">${icon('material')}<span><b>${buy.length} article${buy.length > 1 ? 's' : ''} à acheter</b><small>${buyProjects > 1 ? `Sur ${buyProjects} projets` : 'Liste d\'achats'} · tout sur un seul écran</small></span>${icon('chevron')}</a>` : ''}
+
     ${lists.length ? `<section class="block"><div class="block-head"><h2>À terminer</h2><span class="n">${String(lists.length).padStart(2, '0')}</span></div>
       <div class="card-list">${lists.map(({ l, p }) => `<a class="line" href="#/l/${l.id}"><span class="line-ic">${icon('list')}</span><span class="line-main"><b>${esc(itemTitle(l))}</b><small>${esc(placeLabel(l))} · encore ${p.left}</small>${bar(p.pct, 'mini')}</span>${icon('chevron')}</a>`).join('')}</div></section>` : ''}
 
@@ -441,6 +459,11 @@ function viewDashboard() {
       <div class="rows">${notes.map((n) => itemRow(n, { showPlace: true })).join('')}</div></section>` : ''}
   </div>`;
   $$('[data-newproj]').forEach((b) => b.onclick = () => projectForm());
+  $$('[data-todo]').forEach((b) => b.onclick = async () => {
+    const [nid, i] = b.dataset.todo.split(':');
+    b.classList.add('on'); if (navigator.vibrate) navigator.vibrate(12);
+    setTimeout(() => checkNoteTodo(nid, +i), 250);
+  });
 }
 
 /* =================== Projets =================== */
@@ -511,18 +534,22 @@ function viewProject(id) {
     ${allNotes.length ? `<div class="rows">${allNotes.sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at)).map((n) => itemRow(n, { folderOnly: true })).join('')}</div>`
       : `<button class="empty-card add-empty" id="p-newnote2">${icon('plus')}<p>Pas encore de note.<br>Cotes, idées, échanges avec le client…</p></button>`}</section>`;
   const cur = SECTIONS.find((x) => x.v === tab);
-  const infos = `<div class="facts">
-      ${d.client ? `<div class="fact">${icon('user')}<span><small>Client</small>${esc(d.client)}</span></div>` : ''}
-      ${d.phone ? `<a class="fact" href="tel:${esc(d.phone)}">${icon('phone')}<span><small>Appeler</small>${esc(d.phone)}</span></a>` : ''}
-      ${d.email ? `<a class="fact" href="mailto:${esc(d.email)}">${icon('mail')}<span><small>E-mail</small>${esc(d.email)}</span></a>` : ''}
-      ${d.address ? `<a class="fact wide" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.address)}">${icon('mapPin')}<span><small>Chantier</small>${esc(d.address)}</span></a>` : ''}
-      ${d.start ? `<div class="fact">${icon('calendar')}<span><small>Début</small>${fdate(d.start)}</span></div>` : ''}
-      ${d.due ? `<div class="fact">${icon('calendar')}<span><small>Livraison</small>${fdate(d.due)}</span></div>` : ''}
-      <a class="fact" href="#/photos?p=${id}">${icon('photo')}<span><small>Photos</small>${photos}</span></a>
-    </div>
-    ${d.description ? `<div class="desc"><small>Description</small><p>${esc(d.description).replace(/\n/g, '<br>')}</p></div>` : ''}
-    ${d.notes ? `<div class="desc"><small>Notes générales</small><p>${esc(d.notes).replace(/\n/g, '<br>')}</p></div>` : ''}
-    ${!d.client && !d.phone && !d.address && !d.description ? `<button class="btn ghost new-line" id="p-edit2">${icon('edit')}<span>Compléter les infos du projet</span></button>` : ''}`;
+  // fiche : le texte simple est informatif, seuls les liens rouges se touchent
+  const row = (label, value) => value ? `<div class="fiche-row"><dt>${label}</dt><dd>${value}</dd></div>` : '';
+  const link = (href, text, ic, ext) => `<a class="lnk" href="${href}" ${ext ? 'target="_blank" rel="noopener"' : ''}>${icon(ic, 'tiny')}<span>${esc(text)}</span>${icon('chevron', 'tiny')}</a>`;
+  const dd = daysUntil(d.due);
+  const infos = `<dl class="fiche">
+      ${row('Client', d.client ? esc(d.client) : '')}
+      ${row('Téléphone', d.phone ? link('tel:' + esc(d.phone), d.phone, 'phone') : '')}
+      ${row('E-mail', d.email ? link('mailto:' + esc(d.email), d.email, 'mail') : '')}
+      ${row('Chantier', d.address ? link('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(d.address), d.address, 'mapPin', true) : '')}
+      ${row('Début', d.start ? fdate(d.start) : '')}
+      ${row('Livraison', d.due ? `${fdate(d.due)}${dd !== null && !['termine', 'archive'].includes(d.status) ? ` <span class="${dd < 0 ? 'late' : dd <= 7 ? 'soon' : 'muted'}">· ${dd < 0 ? `dépassée de ${-dd} j` : dd === 0 ? 'aujourd\'hui' : `dans ${dd} j`}</span>` : ''}` : '')}
+      ${row('Photos', photos ? link('#/photos?p=' + id, photos + ' photo' + (photos > 1 ? 's' : ''), 'photo') : '<span class="muted">Aucune</span>')}
+      ${row('Description', d.description ? esc(d.description).replace(/\n/g, '<br>') : '')}
+      ${row('Notes générales', d.notes ? esc(d.notes).replace(/\n/g, '<br>') : '')}
+    </dl>
+    <button class="link-btn" id="p-edit2">${icon('edit', 'tiny')}<span>${!d.client && !d.phone && !d.address ? 'Compléter les infos du projet' : 'Modifier les infos'}</span></button>`;
   main().innerHTML = `<div class="page project">
     <div class="hero ${d.cover ? '' : 'no-cover'}" data-img="${esc(d.cover || '')}">
       <div class="hero-bar"><a class="icon-btn glass" href="#/projets" aria-label="Retour">${icon('back')}</a>
@@ -619,10 +646,43 @@ function viewLists() {
     .sort((a, b) => listProgress(a).left === 0 ? 1 : listProgress(b).left === 0 ? -1 : b.updated_at.localeCompare(a.updated_at));
   main().innerHTML = `<div class="page">
     <div class="page-head"><h1 class="h1">Mes listes</h1><button class="btn primary" id="nl">${icon('plus')}<span>Nouvelle liste</span></button></div>
-    <p class="muted small">Toutes les listes de tous les projets. <a href="#/modeles">Gérer les modèles de listes</a></p>
+    <p class="muted small">Toutes les listes de tous les projets. <a href="#/achats"><b>Voir la liste d'achats</b></a> · <a href="#/modeles">Modèles de listes</a></p>
     ${lists.length ? `<div class="rows">${lists.map((n) => itemRow(n, { showPlace: true })).join('')}</div>` : '<div class="empty-card"><p>Aucune liste pour l\'instant.</p></div>'}
   </div>`;
   $('#nl').onclick = () => createKind('list', { parent_id: null, project_id: null });
+}
+
+let buyGroup = 'projet';
+function viewShopping() {
+  const items = shoppingItems();
+  const groups = new Map();
+  items.forEach((x) => {
+    const key = buyGroup === 'projet' ? (x.project ? itemTitle(x.project) : 'À classer') : (x.entry.supplier?.trim() || 'Fournisseur non précisé');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(x);
+  });
+  main().innerHTML = `<div class="page narrow">
+    <div class="page-head"><h1 class="h1">À acheter</h1></div>
+    <p class="muted small">Tout le matériel pas encore disponible, dans toutes les listes « Matériel » des projets. Cocher ici coche aussi dans le projet.</p>
+    <div class="chips"><button class="chip-btn ${buyGroup === 'projet' ? 'on' : ''}" data-g="projet">Par projet</button><button class="chip-btn ${buyGroup === 'fournisseur' ? 'on' : ''}" data-g="fournisseur">Par fournisseur</button></div>
+    ${items.length ? [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([k, arr]) => `<h3 class="group-title">${esc(k)} <span class="n">${arr.length}</span></h3>
+      <div class="entries">${arr.map((x) => `<div class="entry buy" data-l="${x.list.id}" data-e="${x.entry.id}">
+        <button class="check" data-buy aria-label="Acheté">${icon('check')}</button>
+        <a class="e-main e-name" href="#/l/${x.list.id}"><b>${esc(x.entry.text)}</b><small>${esc([x.missing ? `Manque ${x.missing}` : '', x.entry.dims, x.entry.ref, buyGroup === 'projet' ? x.entry.supplier : (x.project ? itemTitle(x.project) : '')].filter(Boolean).join(' · '))}</small></a>
+        <span class="cval"><b>${+x.entry.have || 0}</b>/${+x.entry.need || 0}</span>
+      </div>`).join('')}</div>`).join('')
+      : `<div class="empty-card done">${icon('check')}<p>Rien à acheter pour l'instant.<br>Le matériel des listes « Matériel et fournitures » apparaît ici.</p></div>`}
+  </div>`;
+  $$('[data-g]').forEach((b) => b.onclick = () => { buyGroup = b.dataset.g; route(true); });
+  $$('[data-buy]').forEach((b) => b.onclick = () => {
+    const row = b.closest('.entry');
+    const x = items.find((i) => i.entry.id === row.dataset.e);
+    b.classList.add('on'); row.classList.add('done');
+    setTimeout(async () => {
+      await updateEntry(row.dataset.l, row.dataset.e, { done: true, have: Math.max(+x.entry.have || 0, +x.entry.need || 0) });
+      toast('Marqué comme acheté', { action: 'Annuler', onAction: () => updateEntry(row.dataset.l, row.dataset.e, { done: false, have: x.entry.have || 0 }) });
+    }, 250);
+  });
 }
 
 function viewTemplates() {
