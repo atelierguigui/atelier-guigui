@@ -663,3 +663,5 @@ body { background-color: var(--bg); background-image: linear-gradient(var(--grid
 .lnk span { overflow-wrap: anywhere; }
 .lnk .ic:last-child { width: 13px; height: 13px; }
 .link-btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--muted); font: 600 13px var(--head); text-transform: uppercase; letter-spacing: .08em; min-height: 40px; }
+.buy-banner.empty b { color: var(--muted); }
+.buy-banner.empty > .ic:first-child { color: var(--muted); }

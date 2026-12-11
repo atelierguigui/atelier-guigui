@@ -450,7 +450,7 @@ function viewDashboard() {
       <div class="card-list">${todos.slice(0, 8).map((t) => `<div class="line todo-line"><button class="check" data-todo="${t.note.id}:${t.index}" aria-label="Fait">${icon('check')}</button><a class="line-main" href="#/n/${t.note.id}"><b>${esc(t.text)}</b><small>${esc(t.project ? itemTitle(t.project) : 'À classer')} · ${esc(itemTitle(t.note))}</small></a></div>`).join('')}</div>
       ${todos.length > 8 ? `<p class="muted small">… et ${todos.length - 8} autre(s) dans vos notes.</p>` : ''}</section>` : ''}
 
-    ${buy.length ? `<a class="buy-banner" href="#/achats">${icon('material')}<span><b>${buy.length} article${buy.length > 1 ? 's' : ''} à acheter</b><small>${buyProjects > 1 ? `Sur ${buyProjects} projets` : 'Liste d\'achats'} · tout sur un seul écran</small></span>${icon('chevron')}</a>` : ''}
+    <a class="buy-banner ${buy.length ? '' : 'empty'}" href="#/achats">${icon('material')}<span><b>Liste d'achats${buy.length ? ` · ${buy.length} article${buy.length > 1 ? 's' : ''}` : ''}</b><small>${buy.length ? (buyProjects > 1 ? `Matériel à acheter sur ${buyProjects} projets` : 'Matériel à acheter') : 'Rien à acheter : le matériel des listes « Matériel » apparaîtra ici'}</small></span>${icon('chevron')}</a>
 
     ${lists.length ? `<section class="block"><div class="block-head"><h2>À terminer</h2><span class="n">${String(lists.length).padStart(2, '0')}</span></div>
       <div class="card-list">${lists.map(({ l, p }) => `<a class="line" href="#/l/${l.id}"><span class="line-ic">${icon('list')}</span><span class="line-main"><b>${esc(itemTitle(l))}</b><small>${esc(placeLabel(l))} · encore ${p.left}</small>${bar(p.pct, 'mini')}</span>${icon('chevron')}</a>`).join('')}</div></section>` : ''}
