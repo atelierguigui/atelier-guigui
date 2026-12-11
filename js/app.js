@@ -365,6 +365,8 @@ export function projectForm(existing) {
         cover = await saveImage(f);
         const c = el.querySelector('#pf-cover');
         c.classList.remove('empty'); c.style.backgroundImage = `url("${await imageUrl(cover)}")`;
+        el.querySelector('#pf-cover-btn span').textContent = 'Changer la photo';
+        toast('Photo de couverture ajoutée');
       };
       el.querySelector('#pf-save').onclick = async () => {
         const form = el.querySelector('#pf');
@@ -462,8 +464,8 @@ function viewProjects() {
   inp.oninput = () => { projQuery = inp.value; route(true); const i = $('#pq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
 }
 
-function contentsBlock(parentId, projectId) {
-  const kids = store.children(parentId, projectId);
+function contentsBlock(parentId, projectId, hideRootPhotos = false) {
+  const kids = store.children(parentId, projectId).filter((k) => !(hideRootPhotos && k.kind === 'photo'));
   return `<div class="block-head"><h2>Contenu</h2><button class="btn primary small" data-addhere>${icon('plus')}<span>Ajouter</span></button></div>
     ${kids.length ? `<div class="rows sortable" id="kids">${kids.map((k) => itemRow(k, { handle: true })).join('')}</div>`
       : `<button class="empty-card add-empty" data-addhere>${icon('plus')}<p>Vide pour l'instant.<br>Ajoutez une liste, une note, une photo ou un dossier.</p></button>`}`;
@@ -478,7 +480,8 @@ function viewProject(id) {
   if (!p || p.kind !== 'project') { main().innerHTML = notFound(); return; }
   const d = p.data;
   const pr = projectProgress(id);
-  const photos = store.list((it) => it.kind === 'photo' && it.project_id === id).length;
+  const photoList = store.list((it) => it.kind === 'photo' && it.project_id === id).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const photos = photoList.length;
   main().innerHTML = `<div class="page project">
     <div class="hero ${d.cover ? '' : 'no-cover'}" data-img="${esc(d.cover || '')}">
       <div class="hero-bar"><a class="icon-btn glass" href="#/projets" aria-label="Retour">${icon('back')}</a>
@@ -493,14 +496,17 @@ function viewProject(id) {
       ${d.email ? `<a class="fact" href="mailto:${esc(d.email)}">${icon('mail')}<span><small>E-mail</small>${esc(d.email)}</span></a>` : ''}
       ${d.address ? `<a class="fact" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.address)}">${icon('mapPin')}<span><small>Chantier</small>${esc(d.address)}</span></a>` : ''}
       <div class="fact">${icon('list')}<span><small>Listes</small>${pr.total ? `${pr.done}/${pr.total} · ${pr.pct} %` : 'Aucune'}</span></div>
-      <a class="fact" href="#/photos?p=${id}">${icon('photo')}<span><small>Photos</small>${photos}</span></a>
     </div>
     ${pr.total ? `<div class="proj-prog">${bar(pr.pct)}</div>` : ''}
     ${d.description || d.notes ? `<details class="info" ${d.description || d.notes ? '' : ''}><summary>${icon('info')}<span>Description et notes générales</span></summary>
       ${d.description ? `<p>${esc(d.description).replace(/\n/g, '<br>')}</p>` : ''}${d.notes ? `<p class="muted">${esc(d.notes).replace(/\n/g, '<br>')}</p>` : ''}</details>` : ''}
-    <section class="block">${contentsBlock(null, id)}</section>
+    <section class="block"><div class="block-head"><h2>Photos</h2>${photoList.length ? `<span class="n">${String(photoList.length).padStart(2, '0')}</span>` : ''}${photoList.length > 7 ? `<a class="more" href="#/photos?p=${id}">Toutes ${icon('chevron')}</a>` : ''}</div>
+      <div class="pstrip"><button class="pstrip-add" id="p-addphoto">${icon('camera')}<span>Ajouter</span></button>${photoList.slice(0, 7).map((ph) => `<a class="pstrip-ph" href="#/photo/${ph.id}" data-img="${esc(ph.data.path)}"></a>`).join('')}</div>
+    </section>
+    <section class="block">${contentsBlock(null, id, true)}</section>
   </div>`;
   bindAdd({ project_id: id, parent_id: null });
+  $('#p-addphoto').onclick = () => addPhotos({ project_id: id, parent_id: null }, false);
   $('#p-edit').onclick = () => projectForm(p);
   $('#p-status').onclick = async () => {
     const v = await menu('Statut du projet', STATUS.map((s) => ({ label: s.label, icon: s.v === d.status ? 'check' : 'projects', value: s.v })));
