@@ -9,6 +9,7 @@ import {
 import { renderList } from './list.js';
 import { renderNote } from './note.js';
 import { VERSION } from './config.js';
+import { seedTemplates } from './seed.js';
 
 const main = () => $('#main');
 let current = { cleanup: null, route: '' };
@@ -131,6 +132,9 @@ function startApp() {
   updateCounts();
   store.normalize();
   setTimeout(() => store.normalize(), 6000);
+  // modèles de départ : seulement une fois les données du compte reçues (jamais en double)
+  if (DEMO) seedTemplates();
+  else { let off = null, done = false; off = onStatus((st) => { if (!done && st.lastSync && !st.error) { done = true; off?.(); seedTemplates(); } }); }
 }
 
 function renderSync(s) {
@@ -352,7 +356,7 @@ export function projectForm(existing) {
       <label class="field"><span>Livraison prévue</span><input class="input" type="date" name="due" value="${esc(d.due || '')}"></label>
       <label class="field span2"><span>Description</span><textarea class="input" name="description" rows="3">${esc(d.description || '')}</textarea></label>
       <label class="field span2"><span>Notes générales</span><textarea class="input" name="notes" rows="3">${esc(d.notes || '')}</textarea></label>
-      ${existing ? '' : `<label class="field span2"><span>Organisation de départ</span><select class="input" name="tpl">${Object.entries(PROJECT_TEMPLATES).map(([k, t]) => `<option value="${k}" ${k === 'essentiel' ? 'selected' : ''}>${t.label}</option>`).join('')}${store.list((p) => p.kind === 'project' && p.data.isTemplate).map((p) => `<option value="p:${p.id}">Modèle : ${esc(itemTitle(p))}</option>`).join('')}</select><small class="muted">Les dossiers restent modifiables à tout moment.</small></label>`}
+      ${existing ? '' : `<label class="field span2"><span>Organisation de départ</span><select class="input" name="tpl">${Object.entries(PROJECT_TEMPLATES).map(([k, t]) => `<option value="${k}" ${k === 'essentiel' ? 'selected' : ''}>${t.label}</option>`).join('')}${store.list((p) => p.kind === 'project' && p.data.isTemplate).map((p) => `<option value="p:${p.id}">${esc(itemTitle(p))}</option>`).join('')}</select><small class="muted">Les dossiers restent modifiables à tout moment.</small></label>`}
     </form>`,
     actions: `<button class="btn ghost" data-close>Annuler</button><button class="btn primary" id="pf-save">${existing ? 'Enregistrer' : 'Créer le projet'}</button>`,
     onOpen: (el, api) => {
@@ -400,7 +404,7 @@ function projectCard(p) {
   return `<a class="pcard" href="#/p/${p.id}">
     <div class="pcard-img" data-img="${esc(p.data.cover || '')}">${p.data.cover ? '' : `<div class="pcard-ph">${icon('projects')}</div>`}</div>
     <div class="pcard-body">
-      <span class="chip st-${p.data.status || 'preparer'}">${statusLabel(p.data.status)}</span>
+      <span class="chip st-${p.data.isTemplate ? 'termine' : p.data.status || 'preparer'}">${p.data.isTemplate ? 'Modèle' : statusLabel(p.data.status)}</span>
       <div class="pcard-title">${esc(itemTitle(p))}</div>
       <div class="pcard-sub">${p.data.client ? esc(p.data.client) : 'Sans client'}</div>
       <div class="kv"><span>Avancement<b>${pr.total ? `${pr.done}/${pr.total}` : '—'}</b></span><span>Livraison<b class="${dd !== null && dd <= 7 ? 'r' : ''}">${dueTxt}</b></span></div>
@@ -501,7 +505,7 @@ function viewProject(id) {
     <div class="hero ${d.cover ? '' : 'no-cover'}" data-img="${esc(d.cover || '')}">
       <div class="hero-bar"><a class="icon-btn glass" href="#/projets" aria-label="Retour">${icon('back')}</a>
         <div><button class="icon-btn glass" id="p-edit" aria-label="Modifier">${icon('edit')}</button><button class="icon-btn glass" id="p-more" aria-label="Actions">${icon('more')}</button></div></div>
-      <div class="hero-text"><button class="chip st-${d.status || 'preparer'} big" id="p-status">${statusLabel(d.status)} ${icon('down', 'tiny')}</button><h1 class="h1">${esc(itemTitle(p))}</h1>
+      <div class="hero-text">${d.isTemplate ? '<span class="chip big st-termine">Modèle</span>' : `<button class="chip st-${d.status || 'preparer'} big" id="p-status">${statusLabel(d.status)} ${icon('down', 'tiny')}</button>`}<h1 class="h1">${esc(itemTitle(p))}</h1>
         ${d.client ? `<p class="hero-sub">${esc(d.client)}</p>` : ''}</div>
     </div>
     <div class="facts">
@@ -520,7 +524,7 @@ function viewProject(id) {
   </div>`;
   bindAdd({ project_id: id, parent_id: null });
   $('#p-edit').onclick = () => projectForm(p);
-  $('#p-status').onclick = async () => {
+  if ($('#p-status')) $('#p-status').onclick = async () => {
     const v = await menu('Statut du projet', STATUS.map((s) => ({ label: s.label, icon: s.v === d.status ? 'check' : 'projects', value: s.v })));
     if (v) store.update(id, {}, { status: v });
   };

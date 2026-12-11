@@ -119,6 +119,11 @@ export const store = {
     };
     return persist(it);
   },
+  // insertion avec un identifiant fixé (modèles fournis)
+  async insert(obj) {
+    const t = nowIso();
+    return persist({ parent_id: null, project_id: null, data: {}, position: 0, created_at: t, updated_at: t, deleted_at: null, ...obj });
+  },
   async update(id, patch = {}, dataPatch) {
     const it = items.get(id);
     if (!it) return;
