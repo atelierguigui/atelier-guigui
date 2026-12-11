@@ -1,0 +1,208 @@
+// Règles métier partagées : statuts, types de listes, progression, rangement.
+import { store, imageUrl } from './store.js';
+import { esc, icon, menu, promptBox, confirmBox, toast, sheet, fdate } from './ui.js';
+
+export const STATUS = [
+  { v: 'preparer', label: 'À préparer' },
+  { v: 'en_cours', label: 'En cours' },
+  { v: 'attente', label: 'En attente' },
+  { v: 'termine', label: 'Terminé' },
+  { v: 'archive', label: 'Archivé' },
+];
+export const statusLabel = (v) => STATUS.find((s) => s.v === v)?.label || 'À préparer';
+
+export const LIST_TYPES = [
+  { v: 'simple', label: 'Liste simple', hint: 'Cases à cocher : appels, vérifications, étapes…', icon: 'list' },
+  { v: 'materiel', label: 'Matériel et fournitures', hint: 'Quantité nécessaire / disponible, référence, fournisseur', icon: 'material' },
+  { v: 'fabrication', label: 'Liste de fabrication', hint: 'Pièces à fabriquer avec compteur + / −', icon: 'ruler' },
+];
+export const listTypeLabel = (v) => LIST_TYPES.find((t) => t.v === v)?.label || 'Liste';
+
+export const PROJECT_TEMPLATES = {
+  vide: { label: 'Projet vide', folders: [] },
+  standard: {
+    label: 'Modèle menuiserie complet',
+    folders: ['Informations générales', 'Relevés de cotes', 'Croquis', 'Plans techniques', 'Matériaux', 'Listes de fabrication',
+      'Photos avant travaux', 'Photos de fabrication', 'Photos de pose', 'Achats et justificatifs', 'Notes', 'Temps de travail', 'Tâches'],
+  },
+  essentiel: { label: 'Modèle essentiel', folders: ['Relevés et plans', 'Fabrication', 'Photos', 'Achats'] },
+};
+
+export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo' };
+
+export function itemTitle(it) {
+  if (!it) return '';
+  const d = it.data || {};
+  if (it.kind === 'note') return d.title?.trim() || firstLine(d.body) || 'Note sans titre';
+  if (it.kind === 'photo') return d.caption?.trim() || 'Photo du ' + fdate(it.created_at);
+  return d.name?.trim() || 'Sans titre';
+}
+function firstLine(html = '') {
+  const t = html.replace(/<(br|\/div|\/p|\/h[1-3]|\/li)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+  return t.split('\n').map((s) => s.trim()).find(Boolean)?.slice(0, 80) || '';
+}
+export const plainText = (html = '') => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+/* ---------- Progression des listes ---------- */
+export function entryDone(type, e) {
+  if (e.section) return false;
+  if (e.done) return true;
+  if (type === 'fabrication') return (+e.total || 0) > 0 && (+e.made || 0) >= (+e.total || 0);
+  if (type === 'materiel') return (+e.need || 0) > 0 && (+e.have || 0) >= (+e.need || 0);
+  return false;
+}
+export function listProgress(list) {
+  const type = list.data?.type || 'simple';
+  const entries = (list.data?.entries || []).filter((e) => !e.section);
+  const done = entries.filter((e) => entryDone(type, e)).length;
+  return { done, total: entries.length, left: entries.length - done, pct: entries.length ? Math.round((done / entries.length) * 100) : 0 };
+}
+export function projectProgress(projectId) {
+  const lists = store.list((it) => it.kind === 'list' && it.project_id === projectId && !it.data?.template);
+  let done = 0, total = 0;
+  lists.forEach((l) => { const p = listProgress(l); done += p.done; total += p.total; });
+  return { done, total, pct: total ? Math.round((done / total) * 100) : 0, lists: lists.length };
+}
+export const bar = (pct, cls = '') => `<div class="bar ${cls}"><span style="width:${pct}%"></span></div>`;
+
+/* ---------- Emplacement ---------- */
+export function pathOf(it) {
+  const out = [];
+  let cur = it.parent_id ? store.get(it.parent_id) : null;
+  let guard = 0;
+  while (cur && guard++ < 30) { out.unshift(cur); cur = cur.parent_id ? store.get(cur.parent_id) : null; }
+  const proj = it.kind !== 'project' && it.project_id ? store.get(it.project_id) : null;
+  if (proj) out.unshift(proj);
+  return out;
+}
+export function placeLabel(it) {
+  if (it.data?.inbox) return 'À classer';
+  const p = pathOf(it);
+  if (!p.length) return it.kind === 'note' ? 'Carnet' : 'Général';
+  return p.map(itemTitle).join(' › ');
+}
+export function routeOf(it) {
+  return { project: '#/p/', folder: '#/f/', list: '#/l/', note: '#/n/', photo: '#/photo/' }[it.kind] + it.id;
+}
+
+/* ---------- Ligne d'élément ---------- */
+export function itemRow(it, { showPlace = false, handle = false } = {}) {
+  let meta = '';
+  if (it.kind === 'list') {
+    const p = listProgress(it);
+    meta = `<span>${esc(listTypeLabel(it.data.type))} · ${p.done}/${p.total}</span>${bar(p.pct, 'mini')}`;
+  } else if (it.kind === 'folder') {
+    const n = store.children(it.id).length;
+    meta = `<span>${n} élément${n > 1 ? 's' : ''}</span>`;
+  } else if (it.kind === 'note') {
+    meta = `<span>${esc(plainText(it.data.body).slice(0, 90))}</span>`;
+  } else if (it.kind === 'photo') {
+    meta = `<span>${fdate(it.created_at)}</span>`;
+  }
+  if (showPlace) meta = `<span class="place">${esc(placeLabel(it))}</span>` + meta;
+  const thumb = it.kind === 'photo'
+    ? `<div class="row-thumb" data-img="${esc(it.data.path)}"></div>`
+    : `<div class="row-ic k-${it.kind}">${icon(KIND_ICON[it.kind])}</div>`;
+  return `<div class="row" data-id="${it.id}">
+    ${handle ? `<div class="grip" aria-label="Déplacer">${icon('grip')}</div>` : ''}
+    <a class="row-main" href="${routeOf(it)}">${thumb}
+      <div class="row-text"><div class="row-title">${it.data?.pinned ? icon('pin', 'tiny red') : ''}${esc(itemTitle(it))}</div><div class="row-meta">${meta}</div></div>
+    </a>
+    <button class="icon-btn" data-more="${it.id}" aria-label="Actions">${icon('more')}</button>
+  </div>`;
+}
+
+// Charge les vignettes d'images présentes dans un bloc
+export function hydrateImages(root) {
+  root.querySelectorAll('[data-img]').forEach(async (el) => {
+    const path = el.dataset.img;
+    if (!path || el.dataset.loaded) return;
+    el.dataset.loaded = '1';
+    const u = await imageUrl(path);
+    if (u) {
+      if (el.tagName === 'IMG') el.src = u; else el.style.backgroundImage = `url("${u}")`;
+      el.classList.add('has-img');
+    } else el.classList.add('no-img');
+  });
+}
+
+/* ---------- Actions sur un élément ---------- */
+export async function itemActions(it, { go } = {}) {
+  const isNote = it.kind === 'note';
+  const choice = await menu(itemTitle(it), [
+    it.kind !== 'photo' && { label: 'Renommer', icon: 'edit', value: 'rename' },
+    isNote && { label: it.data.pinned ? 'Désépingler' : 'Épingler', icon: 'pin', value: 'pin' },
+    { label: 'Ranger / déplacer', icon: 'move', value: 'move' },
+    it.kind !== 'photo' && { label: 'Dupliquer', icon: 'copy', value: 'dup' },
+    it.kind === 'list' && { label: 'Enregistrer comme modèle', icon: 'template', value: 'tpl' },
+    { label: 'Mettre à la corbeille', icon: 'trash', value: 'del', danger: true },
+  ]);
+  if (!choice) return;
+  if (choice === 'rename') {
+    const key = isNote ? 'title' : 'name';
+    const v = await promptBox('Renommer', { value: itemTitle(it) });
+    if (v) await store.update(it.id, {}, { [key]: v });
+  } else if (choice === 'pin') {
+    await store.update(it.id, {}, { pinned: !it.data.pinned });
+  } else if (choice === 'move') {
+    const dest = await pickDestination(it);
+    if (dest) { await store.move(it.id, dest); toast('Élément rangé'); }
+  } else if (choice === 'dup') {
+    await store.duplicate(it.id);
+    toast('Copie créée');
+  } else if (choice === 'tpl') {
+    await saveListTemplate(it);
+  } else if (choice === 'del') {
+    await store.remove(it.id);
+    toast('Mis à la corbeille', { action: 'Annuler', onAction: () => store.restore(it.id) });
+    if (go) go();
+  }
+}
+
+export async function saveListTemplate(list) {
+  const name = await promptBox('Nom du modèle', { value: itemTitle(list) });
+  if (!name) return;
+  const entries = (list.data.entries || []).map((e) => ({ ...e, id: crypto.randomUUID(), done: false, made: 0, have: 0 }));
+  await store.create('list', { data: { name, type: list.data.type, entries, template: true } });
+  toast('Modèle enregistré');
+}
+
+/* ---------- Choisir un emplacement ---------- */
+export function pickDestination(moving) {
+  const blocked = new Set(moving ? [moving.id, ...store.descendantsAll(moving.id).map((d) => d.id)] : []);
+  const folderTree = (parentId, projectId, depth) => store.children(parentId, projectId)
+    .filter((c) => c.kind === 'folder' && !blocked.has(c.id))
+    .map((f) => `<button class="dest" style="--d:${depth}" data-p="${f.id}" data-proj="${projectId || ''}">${icon('folder')}<span>${esc(itemTitle(f))}</span></button>${folderTree(f.id, projectId, depth + 1)}`).join('');
+  const projects = store.byKind('project').filter((p) => p.data.status !== 'archive')
+    .sort((a, b) => itemTitle(a).localeCompare(itemTitle(b)));
+  const generalFolders = folderTree(null, null, 1);
+  const body = `<div class="dest-list">
+    <button class="dest" data-inbox="1">${icon('inbox')}<span>À classer</span></button>
+    <button class="dest" data-general="1">${icon('note')}<span>${moving?.kind === 'note' ? 'Carnet (sans projet)' : 'Général (sans projet)'}</span></button>
+    ${generalFolders}
+    ${projects.length ? '<div class="dest-sep">Projets</div>' : ''}
+    ${projects.map((p) => `<button class="dest strong" data-proj="${p.id}">${icon('projects')}<span>${esc(itemTitle(p))}</span></button>${folderTree(null, p.id, 1)}`).join('')}
+  </div>`;
+  return new Promise((resolve) => {
+    let done = false;
+    const s = sheet({
+      title: 'Ranger dans…', body,
+      onOpen: (el, api) => el.querySelectorAll('.dest').forEach((b) => b.onclick = async () => {
+        done = true; api.close();
+        if (b.dataset.inbox) {
+          await store.move(moving.id, { parent_id: null, project_id: null });
+          await store.update(moving.id, {}, { inbox: true });
+          resolve(null);
+        } else if (b.dataset.general) resolve({ parent_id: null, project_id: null });
+        else resolve({ parent_id: b.dataset.p || null, project_id: b.dataset.proj || null });
+      }),
+    });
+    s.onClose = () => { if (!done) resolve(null); };
+  });
+}
+
+export async function confirmDelete(it) {
+  const ok = await confirmBox(`Mettre « ${itemTitle(it)} » à la corbeille ? Vous pourrez le restaurer depuis les réglages.`, { ok: 'Mettre à la corbeille', danger: true });
+  if (ok) await store.remove(it.id);
+  return ok;
+}
