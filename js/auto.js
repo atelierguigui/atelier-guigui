@@ -5,7 +5,7 @@ import { daysUntil, toast } from './ui.js';
 
 const openProject = (pid) => {
   const p = pid && store.alive(pid);
-  return !pid || (p && !p.data.isTemplate && !['archive'].includes(p.data.status));
+  return !pid || (p && !p.data.isTemplate && !['termine', 'archive'].includes(p.data.status));
 };
 
 /* ---------- Liste d'achats : tout le matériel pas encore disponible ---------- */

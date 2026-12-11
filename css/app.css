@@ -669,3 +669,4 @@ body { background-color: var(--bg); background-image: linear-gradient(var(--grid
 .ptab em.dot, .ftile em.dot { position: absolute; top: 5px; right: 5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px !important; background: var(--red); color: #fff; font: 700 10.5px/18px var(--body); font-style: normal; text-align: center; box-shadow: 0 0 0 2px var(--surface); }
 .ftile em.dot { right: 36px; top: 9px; }
 @media (min-width: 640px) { .ptab em.dot { position: absolute; } }
+.block-hint { margin: -6px 2px 10px; }

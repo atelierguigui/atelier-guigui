@@ -423,8 +423,9 @@ function viewDashboard() {
   const projects = store.byKind('project').filter((p) => !p.data.isTemplate);
   const active = projects.filter((p) => ['en_cours', 'preparer', 'attente'].includes(p.data.status || 'preparer'))
     .sort((a, b) => (a.data.due || '9999').localeCompare(b.data.due || '9999') || b.updated_at.localeCompare(a.updated_at));
-  const lists = store.list((it) => it.kind === 'list' && !it.data.template).map((l) => ({ l, p: listProgress(l) }))
-    .filter((x) => x.p.left > 0).sort((a, b) => b.l.updated_at.localeCompare(a.l.updated_at)).slice(0, 4);
+  const activeProject = (pid) => { const pr = pid && store.get(pid); return !pid || (pr && !pr.data.isTemplate && !['termine', 'archive'].includes(pr.data.status)); };
+  const lists = store.list((it) => it.kind === 'list' && !it.data.template && activeProject(it.project_id)).map((l) => ({ l, p: listProgress(l) }))
+    .filter((x) => x.p.left > 0 && x.p.total > 0).sort((a, b) => b.l.updated_at.localeCompare(a.l.updated_at)).slice(0, 4);
   const notes = store.byKind('note').sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at)).slice(0, 3);
   const inbox = store.list((it) => it.data?.inbox).length;
   const al = alerts();
@@ -452,7 +453,8 @@ function viewDashboard() {
 
     <a class="buy-banner ${buy.length ? '' : 'empty'}" href="#/achats">${icon('material')}<span><b>Liste d'achats${buy.length ? ` · ${buy.length} article${buy.length > 1 ? 's' : ''}` : ''}</b><small>${buy.length ? (buyProjects > 1 ? `Matériel à acheter sur ${buyProjects} projets` : 'Matériel à acheter') : 'Rien à acheter : le matériel des listes « Matériel » apparaîtra ici'}</small></span>${icon('chevron')}</a>
 
-    ${lists.length ? `<section class="block"><div class="block-head"><h2>À terminer</h2><span class="n">${String(lists.length).padStart(2, '0')}</span></div>
+    ${lists.length ? `<section class="block"><div class="block-head"><h2>Listes en cours</h2><a href="#/listes" class="more">Toutes ${icon('chevron')}</a></div>
+      <p class="muted small block-hint">Les dernières listes de vos projets qui ne sont pas encore finies.</p>
       <div class="card-list">${lists.map(({ l, p }) => `<a class="line" href="#/l/${l.id}"><span class="line-ic">${icon('list')}</span><span class="line-main"><b>${esc(itemTitle(l))}</b><small>${esc(placeLabel(l))} · encore ${p.left}</small>${bar(p.pct, 'mini')}</span>${icon('chevron')}</a>`).join('')}</div></section>` : ''}
 
     ${notes.length ? `<section class="block"><div class="block-head"><h2>Dernières notes</h2><a href="#/notes" class="more">Toutes ${icon('chevron')}</a></div>
@@ -662,7 +664,7 @@ function viewNotes() {
 }
 
 function viewLists() {
-  const lists = store.list((it) => it.kind === 'list' && !it.data.template)
+  const lists = store.list((it) => it.kind === 'list' && !it.data.template && !store.get(it.project_id)?.data?.isTemplate)
     .sort((a, b) => listProgress(a).left === 0 ? 1 : listProgress(b).left === 0 ? -1 : b.updated_at.localeCompare(a.updated_at));
   main().innerHTML = `<div class="page">
     <div class="page-head"><h1 class="h1">Mes listes</h1><button class="btn primary" id="nl">${icon('plus')}<span>Nouvelle liste</span></button></div>
