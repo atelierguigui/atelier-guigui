@@ -495,18 +495,15 @@ function viewProject(id) {
       ${d.phone ? `<a class="fact" href="tel:${esc(d.phone)}">${icon('phone')}<span><small>Appeler</small>${esc(d.phone)}</span></a>` : ''}
       ${d.email ? `<a class="fact" href="mailto:${esc(d.email)}">${icon('mail')}<span><small>E-mail</small>${esc(d.email)}</span></a>` : ''}
       ${d.address ? `<a class="fact" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.address)}">${icon('mapPin')}<span><small>Chantier</small>${esc(d.address)}</span></a>` : ''}
+      <a class="fact" href="#/photos?p=${id}">${icon('photo')}<span><small>Photos</small>${photos}</span></a>
       <div class="fact">${icon('list')}<span><small>Listes</small>${pr.total ? `${pr.done}/${pr.total} · ${pr.pct} %` : 'Aucune'}</span></div>
     </div>
     ${pr.total ? `<div class="proj-prog">${bar(pr.pct)}</div>` : ''}
     ${d.description || d.notes ? `<details class="info" ${d.description || d.notes ? '' : ''}><summary>${icon('info')}<span>Description et notes générales</span></summary>
       ${d.description ? `<p>${esc(d.description).replace(/\n/g, '<br>')}</p>` : ''}${d.notes ? `<p class="muted">${esc(d.notes).replace(/\n/g, '<br>')}</p>` : ''}</details>` : ''}
-    <section class="block"><div class="block-head"><h2>Photos</h2>${photoList.length ? `<span class="n">${String(photoList.length).padStart(2, '0')}</span>` : ''}${photoList.length > 7 ? `<a class="more" href="#/photos?p=${id}">Toutes ${icon('chevron')}</a>` : ''}</div>
-      <div class="pstrip"><button class="pstrip-add" id="p-addphoto">${icon('camera')}<span>Ajouter</span></button>${photoList.slice(0, 7).map((ph) => `<a class="pstrip-ph" href="#/photo/${ph.id}" data-img="${esc(ph.data.path)}"></a>`).join('')}</div>
-    </section>
-    <section class="block">${contentsBlock(null, id, true)}</section>
+    <section class="block">${contentsBlock(null, id)}</section>
   </div>`;
   bindAdd({ project_id: id, parent_id: null });
-  $('#p-addphoto').onclick = () => addPhotos({ project_id: id, parent_id: null }, false);
   $('#p-edit').onclick = () => projectForm(p);
   $('#p-status').onclick = async () => {
     const v = await menu('Statut du projet', STATUS.map((s) => ({ label: s.label, icon: s.v === d.status ? 'check' : 'projects', value: s.v })));
