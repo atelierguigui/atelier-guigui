@@ -352,7 +352,7 @@ export function projectForm(existing) {
       <label class="field"><span>Livraison prévue</span><input class="input" type="date" name="due" value="${esc(d.due || '')}"></label>
       <label class="field span2"><span>Description</span><textarea class="input" name="description" rows="3">${esc(d.description || '')}</textarea></label>
       <label class="field span2"><span>Notes générales</span><textarea class="input" name="notes" rows="3">${esc(d.notes || '')}</textarea></label>
-      ${existing ? '' : `<label class="field span2"><span>Organisation de départ</span><select class="input" name="tpl">${Object.entries(PROJECT_TEMPLATES).map(([k, t]) => `<option value="${k}" ${k === 'standard' ? 'selected' : ''}>${t.label}</option>`).join('')}${store.list((p) => p.kind === 'project' && p.data.isTemplate).map((p) => `<option value="p:${p.id}">Modèle : ${esc(itemTitle(p))}</option>`).join('')}</select><small class="muted">Les dossiers restent modifiables à tout moment.</small></label>`}
+      ${existing ? '' : `<label class="field span2"><span>Organisation de départ</span><select class="input" name="tpl">${Object.entries(PROJECT_TEMPLATES).map(([k, t]) => `<option value="${k}" ${k === 'essentiel' ? 'selected' : ''}>${t.label}</option>`).join('')}${store.list((p) => p.kind === 'project' && p.data.isTemplate).map((p) => `<option value="p:${p.id}">Modèle : ${esc(itemTitle(p))}</option>`).join('')}</select><small class="muted">Les dossiers restent modifiables à tout moment.</small></label>`}
     </form>`,
     actions: `<button class="btn ghost" data-close>Annuler</button><button class="btn primary" id="pf-save">${existing ? 'Enregistrer' : 'Créer le projet'}</button>`,
     onOpen: (el, api) => {
@@ -462,15 +462,32 @@ function viewProjects() {
   inp.oninput = () => { projQuery = inp.value; route(true); const i = $('#pq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
 }
 
-function contentsBlock(parentId, projectId, hideRootPhotos = false) {
-  const kids = store.children(parentId, projectId).filter((k) => !(hideRootPhotos && k.kind === 'photo'));
+function contentsBlock(parentId, projectId) {
+  const kids = store.children(parentId, projectId);
+  const folders = kids.filter((k) => k.kind === 'folder');
+  const others = kids.filter((k) => k.kind !== 'folder');
+  const tile = (f) => {
+    const n = store.children(f.id).length;
+    return `<div class="ftile" data-id="${f.id}"><a href="#/f/${f.id}">${icon('folder')}<b>${esc(itemTitle(f))}</b><small>${n ? n + ' élément' + (n > 1 ? 's' : '') : 'Vide'}</small></a><button class="ftile-more" data-more="${f.id}" aria-label="Actions">${icon('more')}</button></div>`;
+  };
   return `<div class="block-head"><h2>Contenu</h2><button class="btn primary small" data-addhere>${icon('plus')}<span>Ajouter</span></button></div>
-    ${kids.length ? `<div class="rows sortable" id="kids">${kids.map((k) => itemRow(k, { handle: true })).join('')}</div>`
-      : `<button class="empty-card add-empty" data-addhere>${icon('plus')}<p>Vide pour l'instant.<br>Ajoutez une liste, une note, une photo ou un dossier.</p></button>`}`;
+    ${folders.length ? `<div class="fgrid" id="fgrid">${folders.map(tile).join('')}</div>` : ''}
+    ${others.length ? `<div class="rows sortable" id="kids">${others.map((k) => itemRow(k, { handle: true })).join('')}</div>` : ''}
+    ${!kids.length ? `<button class="empty-card add-empty" data-addhere>${icon('plus')}<p>Vide pour l'instant.<br>Ajoutez une liste, une note, une photo ou un dossier.</p></button>` : ''}`;
 }
 function bindAdd(place) {
   $$('[data-addhere]').forEach((b) => b.onclick = () => quickCreate(place));
   makeSortable($('#kids'));
+  const g = $('#fgrid');
+  if (g) Sortable.create(g, {
+    animation: 160, delay: 350, delayOnTouchOnly: true, ghostClass: 'drag-ghost', filter: '.ftile-more',
+    onEnd: async () => {
+      const ids = [...g.querySelectorAll('.ftile')].map((t) => t.dataset.id);
+      current.live = false;
+      for (let i = 0; i < ids.length; i++) { const it = store.get(ids[i]); if (it && it.position !== i) await store.update(ids[i], { position: i }); }
+      current.live = true;
+    },
+  });
 }
 
 function viewProject(id) {

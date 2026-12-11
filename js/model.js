@@ -21,11 +21,11 @@ export const listTypeLabel = (v) => LIST_TYPES.find((t) => t.v === v)?.label || 
 export const PROJECT_TEMPLATES = {
   vide: { label: 'Projet vide', folders: [] },
   standard: {
-    label: 'Modèle menuiserie complet',
+    label: 'Modèle complet (13 dossiers)',
     folders: ['Informations générales', 'Relevés de cotes', 'Croquis', 'Plans techniques', 'Matériaux', 'Listes de fabrication',
       'Photos avant travaux', 'Photos de fabrication', 'Photos de pose', 'Achats et justificatifs', 'Notes', 'Temps de travail', 'Tâches'],
   },
-  essentiel: { label: 'Modèle essentiel', folders: ['Relevés et plans', 'Fabrication', 'Photos', 'Achats'] },
+  essentiel: { label: 'Modèle essentiel (4 dossiers)', folders: ['Relevés et plans', 'Fabrication', 'Photos', 'Achats'] },
 };
 
 export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo' };
