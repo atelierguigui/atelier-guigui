@@ -21,12 +21,34 @@ export const listTypeLabel = (v) => LIST_TYPES.find((t) => t.v === v)?.label || 
 export const PROJECT_TEMPLATES = {
   vide: { label: 'Projet vide', folders: [] },
   standard: {
-    label: 'Modèle complet (13 dossiers)',
-    folders: ['Informations générales', 'Relevés de cotes', 'Croquis', 'Plans techniques', 'Matériaux', 'Listes de fabrication',
-      'Photos avant travaux', 'Photos de fabrication', 'Photos de pose', 'Achats et justificatifs', 'Notes', 'Temps de travail', 'Tâches'],
+    label: 'Modèle complet (12 dossiers)',
+    folders: [['Informations générales', 'infos'], ['Tâches', 'infos'], ['Relevés de cotes', 'conception'], ['Croquis', 'conception'],
+      ['Plans techniques', 'conception'], ['Photos avant travaux', 'conception'], ['Matériaux', 'fabrication'], ['Listes de fabrication', 'fabrication'],
+      ['Photos de fabrication', 'fabrication'], ['Photos de pose', 'fabrication'], ['Achats et justificatifs', 'admin'], ['Temps de travail', 'admin']],
   },
-  essentiel: { label: 'Modèle essentiel (4 dossiers)', folders: ['Relevés et plans', 'Fabrication', 'Photos', 'Achats'] },
+  essentiel: { label: 'Modèle essentiel (4 dossiers)', folders: [['Relevés et plans', 'conception'], ['Fabrication', 'fabrication'], ['Photos', 'fabrication'], ['Achats', 'admin']] },
 };
+
+export const SECTIONS = [
+  { v: 'infos', label: 'Infos', icon: 'info', hint: 'Client, chantier, notes générales' },
+  { v: 'conception', label: 'Conception', icon: 'pencil', hint: 'Relevés de cotes, croquis, plans, idées' },
+  { v: 'fabrication', label: 'Fabrication', icon: 'ruler', hint: 'Pièces, matériel, étapes, pose' },
+  { v: 'admin', label: 'Admin', icon: 'receipt', hint: 'Achats, justificatifs, temps, documents' },
+  { v: 'notes', label: 'Notes', icon: 'note', hint: 'Toutes les notes du projet' },
+];
+// Rubrique d'un élément : celle choisie, sinon devinée d'après son nom et son type
+export function sectionOf(it) {
+  if (it.kind === 'note') return 'notes';
+  if (it.data?.section) return it.data.section;
+  const n = (itemTitle(it) || '').toLowerCase();
+  if (/achat|justif|factur|devis|temps|admin|ticket|document|contrat|paiement|compta/.test(n)) return 'admin';
+  if (/relev|cote|croquis|plan|dessin|concept|inspir|idée|idee|avant travaux|implant|mesure|esquisse/.test(n)) return 'conception';
+  if (/fabric|matéri|materi|pièce|piece|découp|decoup|assembl|finition|pose|outil|étape|etape|montage|livraison|chantier/.test(n)) return 'fabrication';
+  if (/info|général|general|client|tâche|tache/.test(n)) return 'infos';
+  if (it.kind === 'list') return 'fabrication';
+  if (it.kind === 'photo') return 'fabrication';
+  return 'infos';
+}
 
 export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo' };
 
@@ -133,6 +155,7 @@ export async function itemActions(it, { go } = {}) {
     it.kind !== 'photo' && { label: 'Renommer', icon: 'edit', value: 'rename' },
     isNote && { label: it.data.pinned ? 'Désépingler' : 'Épingler', icon: 'pin', value: 'pin' },
     { label: 'Ranger / déplacer', icon: 'move', value: 'move' },
+    it.project_id && !it.parent_id && { label: 'Changer de rubrique', icon: 'projects', value: 'section' },
     it.kind !== 'photo' && { label: 'Dupliquer', icon: 'copy', value: 'dup' },
     it.kind === 'list' && { label: 'Enregistrer comme modèle', icon: 'template', value: 'tpl' },
     { label: 'Mettre à la corbeille', icon: 'trash', value: 'del', danger: true },
@@ -142,6 +165,10 @@ export async function itemActions(it, { go } = {}) {
     const key = isNote ? 'title' : 'name';
     const v = await promptBox('Renommer', { value: itemTitle(it) });
     if (v) await store.update(it.id, {}, { [key]: v });
+  } else if (choice === 'section') {
+    const cur = sectionOf(it);
+    const v = await menu('Rubrique du projet', SECTIONS.map((x) => ({ label: x.label, icon: x.v === cur ? 'check' : x.icon, value: x.v })));
+    if (v) { await store.update(it.id, {}, { section: v }); toast('Déplacé dans « ' + SECTIONS.find((x) => x.v === v).label + ' »'); }
   } else if (choice === 'pin') {
     await store.update(it.id, {}, { pinned: !it.data.pinned });
   } else if (choice === 'move') {

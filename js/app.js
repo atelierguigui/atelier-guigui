@@ -3,7 +3,7 @@ import { Sortable } from './vendor/libs.js';
 import { store, sb, DEMO, status, onStatus, sync, loadLocal, startSyncLoop, saveImage, imageUrl } from './store.js';
 import { esc, icon, $, $$, toast, sheet, menu, promptBox, confirmBox, fdate, daysUntil, ago, pickFiles } from './ui.js';
 import {
-  STATUS, statusLabel, LIST_TYPES, PROJECT_TEMPLATES, itemTitle, itemRow, itemActions, hydrateImages, listProgress,
+  STATUS, statusLabel, LIST_TYPES, PROJECT_TEMPLATES, SECTIONS, sectionOf, itemTitle, itemRow, itemActions, hydrateImages, listProgress,
   projectProgress, bar, pathOf, routeOf, placeLabel, plainText, pickDestination,
 } from './model.js';
 import { renderList } from './list.js';
@@ -230,7 +230,7 @@ function makeSortable(container) {
 function currentPlace() {
   const h = location.hash;
   let m = h.match(/^#\/p\/([\w-]+)/);
-  if (m) return { project_id: m[1], parent_id: null };
+  if (m) return { project_id: m[1], parent_id: null, section: projTab.get(m[1]) || 'infos' };
   m = h.match(/^#\/f\/([\w-]+)/);
   if (m) { const f = store.get(m[1]); if (f) return { project_id: f.project_id, parent_id: f.id }; }
   return null;
@@ -259,24 +259,25 @@ function quickCreate(place = currentPlace()) {
 }
 
 export async function createKind(kind, place) {
-  const target = place || { parent_id: null, project_id: null };
+  const { section, ...target } = place || { parent_id: null, project_id: null };
   const inbox = !target.project_id;
+  const sec = section && target.project_id && !target.parent_id ? { section } : {};
   if (kind === 'project') return projectForm();
   if (kind === 'note') {
-    const it = await store.create('note', { ...target, data: { title: '', body: '', inbox } });
+    const it = await store.create('note', { ...target, data: { title: '', body: '', inbox, ...sec } });
     location.hash = '#/n/' + it.id;
   } else if (kind === 'folder') {
     const name = await promptBox('Nouveau dossier', { placeholder: 'Ex. Plans techniques' });
-    if (name) await store.create('folder', { ...target, data: { name } });
+    if (name) await store.create('folder', { ...target, data: { name, ...sec } });
   } else if (kind === 'list') {
-    const it = await newListDialog(target, inbox);
+    const it = await newListDialog(target, inbox, sec);
     if (it) location.hash = '#/l/' + it.id;
   } else if (kind === 'photo') {
-    await addPhotos(target, inbox);
+    await addPhotos(target, inbox, { sec });
   }
 }
 
-async function addPhotos(target, inbox, { capture } = {}) {
+async function addPhotos(target, inbox, { capture, sec = {} } = {}) {
   let mode = capture;
   if (mode === undefined) {
     mode = await menu('Ajouter des photos', [
@@ -291,7 +292,7 @@ async function addPhotos(target, inbox, { capture } = {}) {
   const created = [];
   for (const f of files) {
     const path = await saveImage(f);
-    created.push(await store.create('photo', { ...target, data: { path, caption: '', inbox } }));
+    created.push(await store.create('photo', { ...target, data: { path, caption: '', inbox, ...sec } }));
   }
   if (inbox) {
     toast(created.length > 1 ? `${created.length} photos dans « À classer »` : 'Photo dans « À classer »', {
@@ -304,7 +305,7 @@ async function addPhotos(target, inbox, { capture } = {}) {
   } else toast('Photo ajoutée');
 }
 
-function newListDialog(target, inbox) {
+function newListDialog(target, inbox, sec = {}) {
   const tpls = store.list((it) => it.kind === 'list' && it.data.template);
   return new Promise((resolve) => {
     let done = false;
@@ -327,7 +328,7 @@ function newListDialog(target, inbox) {
           const type = el.querySelector('[name=nl-type]:checked').value;
           const name = el.querySelector('#nl-name').value.trim() || (tpl ? itemTitle(tpl) : 'Nouvelle liste');
           const entries = tpl ? tpl.data.entries.map((e) => ({ ...e, id: crypto.randomUUID() })) : [];
-          const it = await store.create('list', { ...target, data: { name, type, entries, inbox, hideDone: false } });
+          const it = await store.create('list', { ...target, data: { name, type, entries, inbox, hideDone: false, ...sec } });
           done = true; api.close(); resolve(it);
         };
       },
@@ -387,7 +388,7 @@ export function projectForm(existing) {
           } else {
             p = await store.create('project', { data });
             let i = 0;
-            for (const name of PROJECT_TEMPLATES[tpl || 'vide'].folders) await store.create('folder', { project_id: p.id, data: { name }, position: i++ });
+            for (const [name, section] of PROJECT_TEMPLATES[tpl || 'vide'].folders) await store.create('folder', { project_id: p.id, data: { name, section }, position: i++ });
           }
           api.close(); location.hash = '#/p/' + p.id;
         }
@@ -466,18 +467,18 @@ function viewProjects() {
   inp.oninput = () => { projQuery = inp.value; route(true); const i = $('#pq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
 }
 
-function contentsBlock(parentId, projectId) {
-  const kids = store.children(parentId, projectId);
+function contentsBlock(parentId, projectId, section, title = 'Contenu') {
+  const kids = store.children(parentId, projectId).filter((k) => !section || sectionOf(k) === section);
   const folders = kids.filter((k) => k.kind === 'folder');
   const others = kids.filter((k) => k.kind !== 'folder');
   const tile = (f) => {
     const n = store.children(f.id).length;
     return `<div class="ftile" data-id="${f.id}"><a href="#/f/${f.id}">${icon('folder')}<b>${esc(itemTitle(f))}</b><small>${n ? n + ' élément' + (n > 1 ? 's' : '') : 'Vide'}</small></a><button class="ftile-more" data-more="${f.id}" aria-label="Actions">${icon('more')}</button></div>`;
   };
-  return `<div class="block-head"><h2>Contenu</h2><button class="btn primary small" data-addhere>${icon('plus')}<span>Ajouter</span></button></div>
+  return `<div class="block-head"><h2>${esc(title)}</h2><button class="btn primary small" data-addhere>${icon('plus')}<span>Ajouter</span></button></div>
     ${folders.length ? `<div class="fgrid" id="fgrid">${folders.map(tile).join('')}</div>` : ''}
     ${others.length ? `<div class="rows sortable" id="kids">${others.map((k) => itemRow(k, { handle: true })).join('')}</div>` : ''}
-    ${!kids.length ? `<button class="empty-card add-empty" data-addhere>${icon('plus')}<p>Vide pour l'instant.<br>Ajoutez une liste, une note, une photo ou un dossier.</p></button>` : ''}`;
+    ${!kids.length ? `<button class="empty-card add-empty" data-addhere>${icon('plus')}<p>Rien ici pour l'instant.<br>Ajoutez une liste, une note, une photo ou un dossier.</p></button>` : ''}`;
 }
 function bindAdd(place) {
   $$('[data-addhere]').forEach((b) => b.onclick = () => quickCreate(place));
@@ -494,35 +495,49 @@ function bindAdd(place) {
   });
 }
 
+const projTab = new Map();
 function viewProject(id) {
   const p = store.alive(id);
   if (!p || p.kind !== 'project') { main().innerHTML = notFound(); return; }
   const d = p.data;
   const pr = projectProgress(id);
-  const photoList = store.list((it) => it.kind === 'photo' && it.project_id === id).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const photos = photoList.length;
+  const photos = store.list((it) => it.kind === 'photo' && it.project_id === id).length;
+  const tab = projTab.get(id) || 'infos';
+  const roots = store.children(null, id);
+  const allNotes = store.list((it) => it.kind === 'note' && it.project_id === id);
+  const count = (v) => v === 'notes' ? allNotes.length : roots.filter((r) => sectionOf(r) === v).length;
+  const notesBlock = () => `<section class="block"><div class="block-head"><h2>Notes</h2><button class="btn primary small" id="p-newnote">${icon('plus')}<span>Nouvelle note</span></button></div>
+    ${allNotes.length ? `<div class="rows">${allNotes.sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at)).map((n) => itemRow(n)).join('')}</div>`
+      : `<button class="empty-card add-empty" id="p-newnote2">${icon('plus')}<p>Pas encore de note.<br>Cotes, idées, échanges avec le client…</p></button>`}</section>`;
+  const cur = SECTIONS.find((x) => x.v === tab);
+  const infos = `<div class="facts">
+      ${d.client ? `<div class="fact">${icon('user')}<span><small>Client</small>${esc(d.client)}</span></div>` : ''}
+      ${d.phone ? `<a class="fact" href="tel:${esc(d.phone)}">${icon('phone')}<span><small>Appeler</small>${esc(d.phone)}</span></a>` : ''}
+      ${d.email ? `<a class="fact" href="mailto:${esc(d.email)}">${icon('mail')}<span><small>E-mail</small>${esc(d.email)}</span></a>` : ''}
+      ${d.address ? `<a class="fact wide" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.address)}">${icon('mapPin')}<span><small>Chantier</small>${esc(d.address)}</span></a>` : ''}
+      ${d.start ? `<div class="fact">${icon('calendar')}<span><small>Début</small>${fdate(d.start)}</span></div>` : ''}
+      ${d.due ? `<div class="fact">${icon('calendar')}<span><small>Livraison</small>${fdate(d.due)}</span></div>` : ''}
+      <a class="fact" href="#/photos?p=${id}">${icon('photo')}<span><small>Photos</small>${photos}</span></a>
+    </div>
+    ${d.description ? `<div class="desc"><small>Description</small><p>${esc(d.description).replace(/\n/g, '<br>')}</p></div>` : ''}
+    ${d.notes ? `<div class="desc"><small>Notes générales</small><p>${esc(d.notes).replace(/\n/g, '<br>')}</p></div>` : ''}
+    ${!d.client && !d.phone && !d.address && !d.description ? `<button class="btn ghost new-line" id="p-edit2">${icon('edit')}<span>Compléter les infos du projet</span></button>` : ''}`;
   main().innerHTML = `<div class="page project">
     <div class="hero ${d.cover ? '' : 'no-cover'}" data-img="${esc(d.cover || '')}">
       <div class="hero-bar"><a class="icon-btn glass" href="#/projets" aria-label="Retour">${icon('back')}</a>
         <div><button class="icon-btn glass" id="p-edit" aria-label="Modifier">${icon('edit')}</button><button class="icon-btn glass" id="p-more" aria-label="Actions">${icon('more')}</button></div></div>
       <div class="hero-text">${d.isTemplate ? '<span class="chip big st-termine">Modèle</span>' : `<button class="chip st-${d.status || 'preparer'} big" id="p-status">${statusLabel(d.status)} ${icon('down', 'tiny')}</button>`}<h1 class="h1">${esc(itemTitle(p))}</h1>
-        ${d.client ? `<p class="hero-sub">${esc(d.client)}</p>` : ''}</div>
+        ${pr.total ? `<div class="hero-prog">${bar(pr.pct)}<small>${pr.pct} % des listes</small></div>` : ''}</div>
     </div>
-    <div class="facts">
-      ${d.due ? `<div class="fact">${icon('calendar')}<span><small>Livraison</small>${fdate(d.due)}</span></div>` : ''}
-      ${d.start ? `<div class="fact">${icon('calendar')}<span><small>Début</small>${fdate(d.start)}</span></div>` : ''}
-      ${d.phone ? `<a class="fact" href="tel:${esc(d.phone)}">${icon('phone')}<span><small>Appeler</small>${esc(d.phone)}</span></a>` : ''}
-      ${d.email ? `<a class="fact" href="mailto:${esc(d.email)}">${icon('mail')}<span><small>E-mail</small>${esc(d.email)}</span></a>` : ''}
-      ${d.address ? `<a class="fact" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.address)}">${icon('mapPin')}<span><small>Chantier</small>${esc(d.address)}</span></a>` : ''}
-      <a class="fact" href="#/photos?p=${id}">${icon('photo')}<span><small>Photos</small>${photos}</span></a>
-      <div class="fact">${icon('list')}<span><small>Listes</small>${pr.total ? `${pr.done}/${pr.total} · ${pr.pct} %` : 'Aucune'}</span></div>
-    </div>
-    ${pr.total ? `<div class="proj-prog">${bar(pr.pct)}</div>` : ''}
-    ${d.description || d.notes ? `<details class="info" ${d.description || d.notes ? '' : ''}><summary>${icon('info')}<span>Description et notes générales</span></summary>
-      ${d.description ? `<p>${esc(d.description).replace(/\n/g, '<br>')}</p>` : ''}${d.notes ? `<p class="muted">${esc(d.notes).replace(/\n/g, '<br>')}</p>` : ''}</details>` : ''}
-    <section class="block">${contentsBlock(null, id)}</section>
+    <nav class="ptabs">${SECTIONS.map((x) => `<button class="ptab ${x.v === tab ? 'on' : ''}" data-tab="${x.v}">${icon(x.icon)}<span>${x.label}</span>${count(x.v) ? `<em>${count(x.v)}</em>` : ''}</button>`).join('')}</nav>
+    <p class="muted small tab-hint">${esc(cur.hint)}</p>
+    ${tab === 'infos' ? infos : ''}
+    ${tab === 'notes' ? notesBlock(id) : `<section class="block">${contentsBlock(null, id, tab, tab === 'infos' ? 'Documents' : cur.label)}</section>`}
   </div>`;
-  bindAdd({ project_id: id, parent_id: null });
+  ['#p-newnote', '#p-newnote2'].forEach((sel) => $(sel)?.addEventListener('click', () => createKind('note', { project_id: id, parent_id: null })));
+  bindAdd({ project_id: id, parent_id: null, section: tab });
+  $$('[data-tab]').forEach((b) => b.onclick = () => { projTab.set(id, b.dataset.tab); route(true); });
+  $('#p-edit2')?.addEventListener('click', () => projectForm(p));
   $('#p-edit').onclick = () => projectForm(p);
   if ($('#p-status')) $('#p-status').onclick = async () => {
     const v = await menu('Statut du projet', STATUS.map((s) => ({ label: s.label, icon: s.v === d.status ? 'check' : 'projects', value: s.v })));

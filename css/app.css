@@ -609,3 +609,21 @@ body { background-color: var(--bg); background-image: linear-gradient(var(--grid
 .ftile small { color: var(--muted); font-size: 11.5px; }
 .ftile-more { position: absolute; top: 2px; right: 0; width: 34px; height: 34px; display: grid; place-items: center; color: var(--faint); }
 .ftile-more .ic { width: 18px; height: 18px; }
+/* onglets du projet */
+.ptabs { position: sticky; top: calc(58px + var(--safe-t)); z-index: 8; display: grid; grid-template-columns: repeat(5, 1fr); margin: 14px 0 0; background: var(--bg); border: 1.5px solid var(--ink); }
+.ptab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 6px 2px; border-right: 1px solid var(--line); font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: var(--surface); }
+.ptab:last-child { border-right: 0; }
+.ptab .ic { width: 20px; height: 20px; }
+.ptab.on { background: var(--ink); color: var(--bg); }
+.ptab.on .ic { color: var(--red); }
+.ptab em { position: absolute; top: 4px; right: 4px; font: 600 10px/16px var(--body); font-style: normal; min-width: 16px; height: 16px; padding: 0 4px; background: var(--red); color: #fff; text-align: center; }
+@media (min-width: 640px) { .ptab { flex-direction: row; gap: 8px; font-size: 14px; } .ptab em { position: static; } }
+@media (min-width: 960px) { .ptabs { top: 61px; } }
+.tab-hint { margin: 10px 2px 4px; }
+.hero-prog { display: flex; align-items: center; gap: 10px; margin-top: 10px; max-width: 360px; }
+.hero-prog .bar { flex: 1; }
+.hero-prog small { font-size: 12px; opacity: .85; white-space: nowrap; }
+.fact.wide { grid-column: 1 / -1; }
+.desc { margin-top: 10px; padding: 12px 14px; background: var(--surface); border: 1.5px solid var(--ink); }
+.desc small { display: block; font: 600 11px var(--head); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 4px; }
+.desc p { margin: 0; }
