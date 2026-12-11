@@ -78,7 +78,7 @@ export function pathOf(it) {
 export function placeLabel(it) {
   if (it.data?.inbox) return 'À classer';
   const p = pathOf(it);
-  if (!p.length) return it.kind === 'note' ? 'Carnet' : 'Général';
+  if (!p.length) return 'Sans projet';
   return p.map(itemTitle).join(' › ');
 }
 export function routeOf(it) {

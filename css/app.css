@@ -408,3 +408,34 @@ a.rub:hover { border-color: var(--line-2); }
 /* corrections de mise en page */
 .cols > *, .block, .page, .rows, .row-main, .row-text { min-width: 0; }
 .quick-btn em { position: static; font-size: 10px; margin-top: -4px; }
+
+/* ---------- Version simplifiée : création et accueil ---------- */
+.create-project { width: 100%; display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: var(--r); background: var(--red); color: #fff; text-align: left; }
+.create-project > .ic:first-child { width: 30px; height: 30px; }
+.create-project span { flex: 1; display: flex; flex-direction: column; }
+.create-project b { font: 700 20px var(--head); text-transform: uppercase; letter-spacing: .04em; }
+.create-project small { opacity: .85; }
+.create-sep { font: 600 13px var(--head); text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 18px 0 10px; }
+.create-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.create-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px; min-height: 104px; border-radius: var(--r); background: var(--bg); border: 1px solid var(--line-2); text-align: left; }
+.create-tile .ic { width: 28px; height: 28px; color: var(--red); margin-bottom: 4px; }
+.create-tile b { font: 700 18px var(--head); text-transform: uppercase; letter-spacing: .04em; }
+.create-tile small { color: var(--muted); font-size: 13px; line-height: 1.3; }
+.create-tile:disabled { opacity: .35; }
+.create-tile:not(:disabled):active { border-color: var(--red); }
+.field.where { margin: 16px 0 4px; }
+
+.dash-head { display: block; }
+.inbox-banner { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 14px 16px; border-radius: var(--r); background: var(--red-soft); border: 1px solid rgba(219, 1, 28, .35); }
+.inbox-banner > .ic:first-child { color: var(--red); width: 26px; height: 26px; }
+.inbox-banner span { flex: 1; display: flex; flex-direction: column; }
+.inbox-banner b { font: 700 17px var(--head); text-transform: uppercase; letter-spacing: .04em; }
+.inbox-banner small { color: var(--muted); }
+.welcome { padding: 28px 22px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--red); }
+.welcome h3 { margin: 0 0 6px; font: 700 22px var(--head); text-transform: uppercase; letter-spacing: .03em; }
+.welcome p { margin: 0 0 18px; color: var(--muted); max-width: 520px; }
+.pcard-new { align-items: center; justify-content: center; gap: 10px; min-height: 200px; border-style: dashed; color: var(--muted); font: 700 17px var(--head); text-transform: uppercase; letter-spacing: .05em; }
+.pcard-new .ic { width: 32px; height: 32px; color: var(--red); }
+.block-head .btn { margin-bottom: 12px; }
+.add-empty { width: 100%; cursor: pointer; }
+.add-empty .ic { width: 30px; height: 30px; color: var(--red); }

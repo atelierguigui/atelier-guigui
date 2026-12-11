@@ -89,16 +89,16 @@ const NAV = [
   { r: '#/', label: 'Accueil', icon: 'home' },
   { r: '#/projets', label: 'Projets', icon: 'projects' },
   { r: 'new', label: 'Créer', icon: 'plus' },
-  { r: '#/notes', label: 'Carnet', icon: 'note' },
+  { r: '#/notes', label: 'Notes', icon: 'note' },
   { r: '#/inbox', label: 'À classer', icon: 'inbox' },
 ];
 const SIDE = [
-  { r: '#/', label: 'Tableau de bord', icon: 'home' },
+  { r: '#/', label: 'Accueil', icon: 'home' },
   { r: '#/projets', label: 'Mes projets', icon: 'projects' },
-  { r: '#/notes', label: 'Mon carnet de notes', icon: 'note' },
+  { r: '#/notes', label: 'Mes notes', icon: 'note' },
   { r: '#/listes', label: 'Mes listes', icon: 'list' },
   { r: '#/photos', label: 'Mes photos', icon: 'photo' },
-  { r: '#/inbox', label: 'Éléments à classer', icon: 'inbox' },
+  { r: '#/inbox', label: 'À classer', icon: 'inbox' },
   { r: '#/recherche', label: 'Recherche', icon: 'search' },
 ];
 
@@ -230,17 +230,39 @@ function currentPlace() {
   return null;
 }
 
-async function quickCreate() {
-  const place = currentPlace();
-  const where = place ? ` dans « ${itemTitle(store.get(place.parent_id || place.project_id))} »` : '';
-  const choice = await menu('Créer' + where, [
-    { label: 'Nouvelle note', icon: 'note', value: 'note' },
-    { label: 'Nouvelle photo', icon: 'camera', value: 'photo' },
-    { label: 'Nouvelle liste', icon: 'list', value: 'list' },
-    { label: 'Nouveau projet', icon: 'projects', value: 'project' },
-    place && { label: 'Nouveau dossier', icon: 'folder', value: 'folder' },
-  ]);
-  if (choice) createKind(choice, place);
+function quickCreate(place = currentPlace()) {
+  const projects = store.byKind('project').filter((p) => !p.data.isTemplate && !['termine', 'archive'].includes(p.data.status))
+    .sort((x, y) => y.updated_at.localeCompare(x.updated_at));
+  const inFolder = place?.parent_id ? store.get(place.parent_id) : null;
+  const current = place?.project_id || '';
+  const TILES = [
+    { k: 'note', icon: 'note', label: 'Note', hint: 'Écrire, noter des cotes' },
+    { k: 'list', icon: 'list', label: 'Liste', hint: 'À cocher, matériel, pièces' },
+    { k: 'photo', icon: 'camera', label: 'Photo', hint: 'Prendre ou importer' },
+    { k: 'folder', icon: 'folder', label: 'Dossier', hint: 'Ranger dans un projet', needsProject: true },
+  ];
+  sheet({
+    title: place ? 'Ajouter' : 'Créer',
+    body: `${place ? '' : `<button class="create-project" data-k="project">${icon('projects')}<span><b>Nouveau projet</b><small>Un chantier, un meuble, une commande</small></span>${icon('chevron')}</button>
+      <div class="create-sep">ou ajouter</div>`}
+      <div class="create-grid">${TILES.map((t) => `<button class="create-tile" data-k="${t.k}" ${t.needsProject ? 'data-needs="1"' : ''}>${icon(t.icon)}<b>${t.label}</b><small>${t.hint}</small></button>`).join('')}</div>
+      <label class="field where"><span>Ranger dans</span>
+        <select class="input" id="cw">
+          <option value="">À classer (je rangerai plus tard)</option>
+          ${projects.map((p) => `<option value="${p.id}" ${p.id === current ? 'selected' : ''}>${esc(itemTitle(p))}${inFolder && p.id === current ? ' › ' + esc(itemTitle(inFolder)) : ''}</option>`).join('')}
+        </select></label>`,
+    onOpen: (el, api) => {
+      const sel = el.querySelector('#cw');
+      const refresh = () => el.querySelectorAll('[data-needs]').forEach((t) => t.disabled = !sel.value);
+      sel.onchange = refresh; refresh();
+      el.querySelectorAll('[data-k]').forEach((t) => t.onclick = () => {
+        const pid = sel.value;
+        const target = !pid ? null : { project_id: pid, parent_id: pid === current && inFolder ? inFolder.id : null };
+        api.close();
+        setTimeout(() => createKind(t.dataset.k, target), 230);
+      });
+    },
+  });
 }
 
 export async function createKind(kind, place) {
@@ -371,31 +393,6 @@ export function projectForm(existing) {
 }
 
 /* =================== Tableau de bord =================== */
-const RUBRIQUES = [
-  { r: '#/projets', label: 'Mes projets', icon: 'projects' },
-  { r: '#/notes', label: 'Mon carnet de notes', icon: 'note' },
-  { r: '#/listes', label: 'Mes listes', icon: 'list' },
-  { r: '#/photos', label: 'Mes photos', icon: 'photo' },
-  { r: '#/inbox', label: 'Éléments à classer', icon: 'inbox' },
-  { label: 'Mes plans', icon: 'plan', soon: 2 },
-  { label: 'Mes relevés de cotes', icon: 'ruler', soon: 2 },
-  { label: 'Mes achats et justificatifs', icon: 'receipt', soon: 2 },
-  { label: 'Mes matériaux', icon: 'material', soon: 3 },
-  { label: 'Mes tâches', icon: 'tasks', soon: 3 },
-  { label: 'Idées et inspirations', icon: 'idea', soon: 3 },
-  { label: 'Mon temps de travail', icon: 'clock', soon: 3 },
-];
-const QUICK = [
-  { k: 'note', label: 'Note', icon: 'note' },
-  { k: 'photo', label: 'Photo', icon: 'camera' },
-  { k: 'list', label: 'Liste', icon: 'list' },
-  { k: 'project', label: 'Projet', icon: 'projects' },
-  { label: 'Relevé de cotes', icon: 'ruler', soon: 2 },
-  { label: 'Croquis', icon: 'pencil', soon: 2 },
-  { label: 'Plan', icon: 'plan', soon: 2 },
-  { label: 'Ticket de caisse', icon: 'receipt', soon: 2 },
-];
-
 function projectCard(p) {
   const pr = projectProgress(p.id);
   const dd = daysUntil(p.data.due);
@@ -411,55 +408,31 @@ function projectCard(p) {
 
 function viewDashboard() {
   const projects = store.byKind('project').filter((p) => !p.data.isTemplate);
-  const active = projects.filter((p) => p.data.status === 'en_cours' || p.data.status === 'preparer' || p.data.status === 'attente')
-    .sort((a, b) => (a.data.status === 'en_cours' ? -1 : 0) - (b.data.status === 'en_cours' ? -1 : 0) || b.updated_at.localeCompare(a.updated_at));
-  const deadlines = projects.filter((p) => p.data.due && !['termine', 'archive'].includes(p.data.status))
-    .sort((a, b) => a.data.due.localeCompare(b.data.due)).slice(0, 5);
+  const active = projects.filter((p) => ['en_cours', 'preparer', 'attente'].includes(p.data.status || 'preparer'))
+    .sort((a, b) => (a.data.due || '9999').localeCompare(b.data.due || '9999') || b.updated_at.localeCompare(a.updated_at));
   const lists = store.list((it) => it.kind === 'list' && !it.data.template).map((l) => ({ l, p: listProgress(l) }))
-    .filter((x) => x.p.left > 0).sort((a, b) => b.l.updated_at.localeCompare(a.l.updated_at)).slice(0, 5);
-  const notes = store.byKind('note').sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at)).slice(0, 4);
-  const recent = store.list((it) => ['photo', 'note', 'list'].includes(it.kind) && !it.data.template).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
+    .filter((x) => x.p.left > 0).sort((a, b) => b.l.updated_at.localeCompare(a.l.updated_at)).slice(0, 4);
+  const notes = store.byKind('note').sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at)).slice(0, 3);
   const inbox = store.list((it) => it.data?.inbox).length;
   const today = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   main().innerHTML = `<div class="page dash">
-    <div class="dash-head"><div><p class="eyebrow">${esc(today)}</p><h1 class="h1">Atelier</h1></div>
-      ${inbox ? `<a class="inbox-pill" href="#/inbox">${icon('inbox')}<span>${inbox} à classer</span></a>` : ''}</div>
+    <div class="dash-head"><p class="eyebrow">${esc(today)}</p><h1 class="h1">Atelier</h1></div>
 
-    <section class="quick">${QUICK.map((q) => `<button class="quick-btn ${q.soon ? 'soon' : ''}" ${q.k ? `data-quick="${q.k}"` : 'disabled'}>${icon(q.icon)}<span>${q.label}</span>${q.soon ? `<em>Étape ${q.soon}</em>` : ''}</button>`).join('')}</section>
+    ${inbox ? `<a class="inbox-banner" href="#/inbox">${icon('inbox')}<span><b>${inbox} élément${inbox > 1 ? 's' : ''} à ranger</b><small>Notes et photos créées rapidement</small></span>${icon('chevron')}</a>` : ''}
 
-    <section class="block"><div class="block-head"><h2>Projets en cours</h2><a href="#/projets" class="more">Tous ${icon('chevron')}</a></div>
-      ${active.length ? `<div class="hscroll">${active.slice(0, 8).map(projectCard).join('')}</div>`
-        : `<div class="empty-card"><p>Aucun projet en cours.</p><button class="btn primary" data-quick="project">${icon('plus')}<span>Créer un projet</span></button></div>`}
+    <section class="block"><div class="block-head"><h2>Mes projets en cours</h2>${active.length ? `<a href="#/projets" class="more">Tous ${icon('chevron')}</a>` : ''}</div>
+      ${active.length ? `<div class="hscroll">${active.slice(0, 8).map(projectCard).join('')}<button class="pcard pcard-new" data-newproj>${icon('plus')}<span>Nouveau projet</span></button></div>`
+        : `<div class="welcome"><h3>Bienvenue dans l'atelier</h3><p>Commencez par créer un projet : un chantier, un meuble ou une commande. Vous y rangerez ensuite listes, notes et photos.</p><button class="btn primary" data-newproj>${icon('plus')}<span>Créer mon premier projet</span></button></div>`}
     </section>
 
-    <div class="cols">
-      <section class="block"><div class="block-head"><h2>Prochaines échéances</h2></div>
-        ${deadlines.length ? `<div class="card-list">${deadlines.map((p) => { const dd = daysUntil(p.data.due); return `<a class="line" href="#/p/${p.id}"><span class="line-date ${dd < 0 ? 'late' : dd <= 7 ? 'soon' : ''}"><b>${new Date(p.data.due + 'T12:00').getDate()}</b>${new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(new Date(p.data.due + 'T12:00'))}</span><span class="line-main"><b>${esc(itemTitle(p))}</b><small>${dd < 0 ? `En retard de ${-dd} j` : dd === 0 ? 'Aujourd\'hui' : `Dans ${dd} j`} · ${statusLabel(p.data.status)}</small></span></a>`; }).join('')}</div>`
-          : '<p class="muted small">Aucune date de livraison à venir.</p>'}
-      </section>
-      <section class="block"><div class="block-head"><h2>Listes à terminer</h2><a href="#/listes" class="more">Toutes ${icon('chevron')}</a></div>
-        ${lists.length ? `<div class="card-list">${lists.map(({ l, p }) => `<a class="line" href="#/l/${l.id}"><span class="line-ic">${icon('list')}</span><span class="line-main"><b>${esc(itemTitle(l))}</b><small>${esc(placeLabel(l))} · reste ${p.left}</small>${bar(p.pct, 'mini')}</span></a>`).join('')}</div>`
-          : '<p class="muted small">Rien en attente.</p>'}
-      </section>
-    </div>
+    ${lists.length ? `<section class="block"><div class="block-head"><h2>À terminer</h2></div>
+      <div class="card-list">${lists.map(({ l, p }) => `<a class="line" href="#/l/${l.id}"><span class="line-ic">${icon('list')}</span><span class="line-main"><b>${esc(itemTitle(l))}</b><small>${esc(placeLabel(l))} · encore ${p.left}</small>${bar(p.pct, 'mini')}</span>${icon('chevron')}</a>`).join('')}</div></section>` : ''}
 
-    <div class="cols">
-      <section class="block"><div class="block-head"><h2>Dernières notes</h2><a href="#/notes" class="more">Carnet ${icon('chevron')}</a></div>
-        ${notes.length ? `<div class="rows">${notes.map((n) => itemRow(n, { showPlace: true })).join('')}</div>` : '<p class="muted small">Pas encore de note.</p>'}
-      </section>
-      <section class="block"><div class="block-head"><h2>Derniers ajouts</h2></div>
-        ${recent.length ? `<div class="rows">${recent.map((n) => itemRow(n, { showPlace: true })).join('')}</div>` : '<p class="muted small">Rien pour l\'instant.</p>'}
-      </section>
-    </div>
-
-    <section class="block"><div class="block-head"><h2>Rubriques</h2></div>
-      <div class="rubs">${RUBRIQUES.map((r) => r.soon
-        ? `<div class="rub soon">${icon(r.icon)}<span>${r.label}</span><em>Étape ${r.soon}</em></div>`
-        : `<a class="rub" href="${r.r}">${icon(r.icon)}<span>${r.label}</span></a>`).join('')}</div>
-    </section>
+    ${notes.length ? `<section class="block"><div class="block-head"><h2>Dernières notes</h2><a href="#/notes" class="more">Toutes ${icon('chevron')}</a></div>
+      <div class="rows">${notes.map((n) => itemRow(n, { showPlace: true })).join('')}</div></section>` : ''}
   </div>`;
-  $$('[data-quick]').forEach((b) => b.onclick = () => createKind(b.dataset.quick, null));
+  $$('[data-newproj]').forEach((b) => b.onclick = () => projectForm());
 }
 
 /* =================== Projets =================== */
@@ -488,19 +461,12 @@ function viewProjects() {
 
 function contentsBlock(parentId, projectId) {
   const kids = store.children(parentId, projectId);
-  const folders = kids.filter((k) => k.kind === 'folder');
-  return `<div class="add-bar">
-      <button class="btn ghost small" data-add="folder">${icon('folder')}<span>Dossier</span></button>
-      <button class="btn ghost small" data-add="list">${icon('list')}<span>Liste</span></button>
-      <button class="btn ghost small" data-add="note">${icon('note')}<span>Note</span></button>
-      <button class="btn ghost small" data-add="photo">${icon('camera')}<span>Photo</span></button>
-    </div>
+  return `<div class="block-head"><h2>Contenu</h2><button class="btn primary small" data-addhere>${icon('plus')}<span>Ajouter</span></button></div>
     ${kids.length ? `<div class="rows sortable" id="kids">${kids.map((k) => itemRow(k, { handle: true })).join('')}</div>`
-      : '<div class="empty-card"><p>Ce dossier est vide. Ajoutez un dossier, une liste, une note ou une photo.</p></div>'}
-    ${folders.length > 1 ? '' : ''}`;
+      : `<button class="empty-card add-empty" data-addhere>${icon('plus')}<p>Vide pour l'instant.<br>Ajoutez une liste, une note, une photo ou un dossier.</p></button>`}`;
 }
 function bindAdd(place) {
-  $$('[data-add]').forEach((b) => b.onclick = () => createKind(b.dataset.add, place));
+  $$('[data-addhere]').forEach((b) => b.onclick = () => quickCreate(place));
   makeSortable($('#kids'));
 }
 
@@ -589,7 +555,7 @@ function viewNotes() {
   if (q) notes = notes.filter((n) => (itemTitle(n) + ' ' + plainText(n.data.body)).toLowerCase().includes(q));
   notes.sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at));
   main().innerHTML = `<div class="page">
-    <div class="page-head"><h1 class="h1">Mon carnet</h1><button class="btn primary" id="nn">${icon('plus')}<span>Nouvelle note</span></button></div>
+    <div class="page-head"><h1 class="h1">Mes notes</h1><button class="btn primary" id="nn">${icon('plus')}<span>Nouvelle note</span></button></div>
     <div class="toolbar"><div class="searchbox">${icon('search')}<input class="input" id="nq" placeholder="Rechercher dans les notes…" value="${esc(noteQuery)}"></div></div>
     <div class="chips">${[['toutes', 'Toutes'], ['epinglees', 'Épinglées'], ['carnet', 'Carnet'], ['projets', 'Dans un projet']].map(([v, l]) => `<button class="chip-btn ${noteFilter === v ? 'on' : ''}" data-f="${v}">${l}</button>`).join('')}
       ${folders.map((f) => `<button class="chip-btn ${noteFilter === 'f:' + f.id ? 'on' : ''}" data-f="f:${f.id}">${icon('folder', 'tiny')}${esc(itemTitle(f))}</button>`).join('')}
