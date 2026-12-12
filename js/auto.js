@@ -17,21 +17,29 @@ export function shoppingItems() {
       if (e.section) { section = e.text; return; }
       if (entryDone('materiel', e)) return;
       const need = +e.need || 0, have = +e.have || 0;
-      out.push({ list, entry: e, section, missing: need ? Math.max(0, need - have) : null, project: list.project_id ? store.get(list.project_id) : null });
+      out.push({ list, entry: e, section, category: section || 'Matériaux et fournitures', missing: need ? Math.max(0, need - have) : null, project: list.project_id ? store.get(list.project_id) : null });
     });
   });
   // achats notés dans les finitions de « Notre maison »
   store.byKind('homejob').forEach((job) => {
     (job.data.buy || []).forEach((e) => {
       if (e.done) return;
-      out.push({ list: job, entry: { ...e, need: e.qty || 0, have: 0 }, section: '', missing: +e.qty || null, project: null, home: true });
+      out.push({ list: job, entry: { ...e, need: e.qty || 0, have: 0 }, section: '', category: 'Finitions de la maison', missing: +e.qty || null, project: null, home: true });
     });
+  });
+  // machines et outils prévus dans « Mon matériel › À acheter »
+  store.list((t) => t.kind === 'tool' && t.data.wish).forEach((t) => {
+    out.push({ list: t, entry: { id: t.id, text: t.data.name, supplier: t.data.shop || '', price: t.data.price || '', brand: t.data.brand || '', need: 0, have: 0 }, section: '', category: t.data.category || 'Outillage', missing: null, project: null, tool: true });
   });
   return out;
 }
 export async function updateEntry(listId, entryId, patch) {
   const list = store.get(listId);
   if (!list) return;
+  if (list.kind === 'tool') {
+    await store.update(listId, {}, patch.done ? { wish: false, boughtAt: new Date().toISOString(), boughtOn: list.data.boughtOn || new Date().toISOString().slice(0, 10) } : { wish: true });
+    return;
+  }
   if (list.kind === 'homejob') {
     await store.update(listId, {}, { buy: (list.data.buy || []).map((e) => (e.id === entryId ? { ...e, done: !!patch.done } : e)) });
     return;
