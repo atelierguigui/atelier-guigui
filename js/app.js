@@ -432,7 +432,7 @@ function viewDashboard() {
   const activeProject = (pid) => { const pr = pid && store.get(pid); return !pid || (pr && !pr.data.isTemplate && !['termine', 'archive'].includes(pr.data.status)); };
   const lists = store.list((it) => it.kind === 'list' && !it.data.template && activeProject(it.project_id)).map((l) => ({ l, p: listProgress(l) }))
     .filter((x) => x.p.left > 0 && x.p.total > 0).sort((a, b) => b.l.updated_at.localeCompare(a.l.updated_at)).slice(0, 4);
-  const notes = store.byKind('note').sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at)).slice(0, 3);
+  const notes = store.byKind('note').filter((n) => !store.get(n.project_id)?.data?.isTemplate).sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at)).slice(0, 3);
   const inbox = store.list((it) => it.data?.inbox).length;
   const al = alerts();
   const todos = noteTodos();
@@ -659,7 +659,7 @@ function viewFolder(id) {
 /* =================== Carnet, listes, photos, à classer =================== */
 let noteQuery = '', noteFilter = 'toutes';
 function viewNotes() {
-  let notes = store.byKind('note');
+  let notes = store.byKind('note').filter((n) => !store.get(n.project_id)?.data?.isTemplate);
   if (noteFilter === 'epinglees') notes = notes.filter((n) => n.data.pinned);
   else if (noteFilter === 'aclasser') notes = notes.filter((n) => !n.project_id);
   else if (noteFilter === 'projets') notes = notes.filter((n) => n.project_id);
