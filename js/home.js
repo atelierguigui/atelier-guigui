@@ -2,6 +2,7 @@
 import { store, saveImage } from './store.js';
 import { esc, icon, $, $$, sheet, menu, promptBox, toast, pickFiles, fdate } from './ui.js';
 import { hydrateImages, bar } from './model.js';
+import { buyInfoBox } from './auto.js';
 
 export function jobPct(j) {
   const d = j.data;
@@ -117,9 +118,10 @@ export function jobForm(job, { prefill = {}, onSave } = {}) {
       drawSteps();
       const drawBuy = () => {
         const box = el.querySelector('#jf-buy');
-        box.innerHTML = buy.map((x, i) => `<div class="jf-step ${x.done ? 'done' : ''}"><button type="button" class="check ${x.done ? 'on' : ''}" data-bi="${i}" aria-label="Acheté">${icon('check')}</button><span>${x.qty ? `<b>${esc(x.qty)} ×</b> ` : ''}${esc(x.text)}</span><button type="button" class="icon-btn dim" data-bx="${i}" aria-label="Retirer">${icon('close')}</button></div>`).join('');
+        box.innerHTML = buy.map((x, i) => `<div class="jf-step ${x.done ? 'done' : ''}"><button type="button" class="check ${x.done ? 'on' : ''}" data-bi="${i}" aria-label="Acheté">${icon('check')}</button><button type="button" class="jf-buyinfo" data-bw="${i}"><span>${x.qty ? `<b>${esc(x.qty)} ×</b> ` : ''}${esc(x.text)}</span><small>${esc([x.supplier, x.price ? x.price + ' €' : ''].filter(Boolean).join(' · ')) || '+ fournisseur, lien'}</small></button><button type="button" class="icon-btn dim" data-bx="${i}" aria-label="Retirer">${icon('close')}</button></div>`).join('');
         box.querySelectorAll('[data-bi]').forEach((b) => b.onclick = () => { buy[+b.dataset.bi].done = !buy[+b.dataset.bi].done; drawBuy(); });
         box.querySelectorAll('[data-bx]').forEach((b) => b.onclick = () => { buy.splice(+b.dataset.bx, 1); drawBuy(); });
+        box.querySelectorAll('[data-bw]').forEach((b) => b.onclick = async () => { const x = buy[+b.dataset.bw]; const v = await buyInfoBox(x.text, x); if (v) { Object.assign(x, v); drawBuy(); } });
       };
       drawBuy();
       const addBuy = () => {

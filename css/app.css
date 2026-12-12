@@ -945,3 +945,7 @@ body.sketch-on #main { padding: 0 !important; }
 .rc-bl span { display: flex; flex-direction: column; min-width: 0; }
 .rc-todo { width: 100%; }
 .icon-btn.bordered { border: 1.5px solid var(--ink); width: 44px; height: 44px; }
+.jf-buyinfo { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; }
+.jf-buyinfo small { color: var(--muted); font-size: 12px; }
+.jf-step.done .jf-buyinfo span { text-decoration: line-through; color: var(--muted); }
+.bi-quick { margin: -4px 0 10px; }

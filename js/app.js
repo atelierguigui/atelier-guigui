@@ -15,7 +15,7 @@ import { VERSION } from './config.js';
 import { seedTemplates, seedTools } from './seed.js';
 import { viewTools, viewProjectTools, projectToolsStat } from './tools.js';
 import { viewHome, jobs } from './home.js';
-import { shoppingItems, updateEntry, noteTodos, checkNoteTodo, alerts, autoStatus } from './auto.js';
+import { shoppingItems, updateEntry, noteTodos, checkNoteTodo, alerts, autoStatus , buyInfoBox, saveBuyInfo } from './auto.js';
 
 const main = () => $('#main');
 let current = { cleanup: null, route: '' };
@@ -751,14 +751,21 @@ function viewShopping() {
         <a class="e-main e-name" href="${x.mat ? '#/materiel?t=mat' : x.tool ? '#/materiel' : x.home ? '#/maison' : '#/l/' + x.list.id}"><b>${esc(x.entry.text)}</b><small>${esc(
           x.mat ? [x.entry.qty, x.entry.price ? x.entry.price + ' €' : '', buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'categorie' ? x.category : 'Matériaux'].filter(Boolean).join(' · ')
           : x.tool ? [x.entry.brand, x.entry.price ? x.entry.price + ' €' : '', buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'categorie' ? x.category : 'Mon matériel'].filter(Boolean).join(' · ')
-          : x.home ? ['Maison : ' + (x.list.data.title || ''), x.entry.qty ? 'Qté ' + x.entry.qty : ''].filter(Boolean).join(' · ')
+          : x.home ? ['Maison : ' + (x.list.data.title || ''), x.entry.qty ? 'Qté ' + x.entry.qty : '', x.entry.price ? x.entry.price + ' €' : '', buyGroup !== 'fournisseur' ? x.entry.supplier : ''].filter(Boolean).join(' · ')
           : [x.missing ? `Manque ${x.missing}` : '', x.entry.dims, x.entry.ref, buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'projet' && x.project ? itemTitle(x.project) : ''].filter(Boolean).join(' · '))}</small></a>
-        ${(x.tool || x.mat) && x.list.data.link ? `<a class="icon-btn dim" href="${esc(x.list.data.link)}" target="_blank" rel="noopener" aria-label="Voir le produit">${icon('chevron')}</a>` : ''}
+        ${x.entry.link ? `<a class="icon-btn dim" href="${esc(x.entry.link)}" target="_blank" rel="noopener" aria-label="Voir le produit">${icon('link')}</a>` : ''}
+        <button class="icon-btn dim" data-where aria-label="Fournisseur, lien, prix">${icon('edit')}</button>
         ${x.home || x.tool || x.mat ? '' : `<span class="cval"><b>${+x.entry.have || 0}</b>/${+x.entry.need || 0}</span>`}
       </div>`).join('')}</div>`).join('')
       : `<div class="empty-card done">${icon('check')}<p>Rien à acheter pour l'instant.<br>Le matériel des listes « Matériel et fournitures » apparaît ici.</p></div>`}
   </div>`;
   $$('[data-g]').forEach((b) => b.onclick = () => { buyGroup = b.dataset.g; route(true); });
+  $$('[data-where]').forEach((b) => b.onclick = async () => {
+    const row = b.closest('.entry');
+    const x = items.find((i) => i.entry.id === row.dataset.e && i.list.id === row.dataset.l);
+    const v = await buyInfoBox(x.entry.text, x.entry, { qty: !!(x.home || x.mat) });
+    if (v) { await saveBuyInfo(x, v); toast('Enregistré'); route(true); }
+  });
   $$('[data-buy]').forEach((b) => b.onclick = () => {
     const row = b.closest('.entry');
     const x = items.find((i) => i.entry.id === row.dataset.e);

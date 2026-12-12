@@ -1,7 +1,7 @@
 // Automatisations : liste d'achats globale, « À faire » des notes, alertes, statut des projets.
 import { store } from './store.js';
 import { entryDone, itemTitle, listProgress, projectProgress } from './model.js';
-import { daysUntil, toast } from './ui.js';
+import { daysUntil, toast, sheet, esc, icon } from './ui.js';
 
 const openProject = (pid) => {
   const p = pid && store.alive(pid);
@@ -29,11 +29,11 @@ export function shoppingItems() {
   });
   // matériaux marqués « À acheter »
   store.list((m) => m.kind === 'material' && m.data.status === 'acheter').forEach((m) => {
-    out.push({ list: m, entry: { id: m.id, text: m.data.name, supplier: m.data.supplier || '', price: m.data.price || '', qty: m.data.qty || '', need: 0, have: 0 }, section: '', category: m.data.category || 'Matériaux', missing: null, project: null, mat: true });
+    out.push({ list: m, entry: { id: m.id, text: m.data.name, supplier: m.data.supplier || '', link: m.data.link || '', price: m.data.price || '', qty: m.data.qty || '', need: 0, have: 0 }, section: '', category: m.data.category || 'Matériaux', missing: null, project: null, mat: true });
   });
   // machines et outils prévus dans « Mon matériel › À acheter »
   store.list((t) => t.kind === 'tool' && t.data.wish).forEach((t) => {
-    out.push({ list: t, entry: { id: t.id, text: t.data.name, supplier: t.data.shop || '', price: t.data.price || '', brand: t.data.brand || '', need: 0, have: 0 }, section: '', category: t.data.category || 'Outillage', missing: null, project: null, tool: true });
+    out.push({ list: t, entry: { id: t.id, text: t.data.name, supplier: t.data.shop || '', link: t.data.link || '', price: t.data.price || '', brand: t.data.brand || '', need: 0, have: 0 }, section: '', category: t.data.category || 'Outillage', missing: null, project: null, tool: true });
   });
   return out;
 }
@@ -46,7 +46,7 @@ export async function updateEntry(listId, entryId, patch) {
     return;
   }
   if (list.kind === 'homejob') {
-    await store.update(listId, {}, { buy: (list.data.buy || []).map((e) => (e.id === entryId ? { ...e, done: !!patch.done } : e)) });
+    await store.update(listId, {}, { buy: (list.data.buy || []).map((e) => (e.id === entryId ? { ...e, ...patch, done: patch.done === undefined ? e.done : !!patch.done } : e)) });
     return;
   }
   await store.update(listId, {}, { entries: list.data.entries.map((e) => (e.id === entryId ? { ...e, ...patch } : e)) });
@@ -124,3 +124,46 @@ export async function autoStatus() {
   } finally { running = false; }
 }
 export { listProgress };
+
+/* ---------- « Où l'acheter » : fournisseur, site, prix — enregistré à la source ---------- */
+export function knownSuppliers() {
+  const set = new Set();
+  shoppingItems().forEach((x) => x.entry.supplier && set.add(x.entry.supplier.trim()));
+  store.byKind('receipt').forEach((r) => r.data.supplier && set.add(r.data.supplier.trim()));
+  store.byKind('tool').forEach((t) => t.data.shop && set.add(t.data.shop.trim()));
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+export function buyInfoBox(title, v = {}, { qty = true } = {}) {
+  return new Promise((resolve) => {
+    let done = false;
+    const s = sheet({
+      title: 'Où l\'acheter',
+      body: `<p class="muted small">${esc(title)}</p>
+        <label class="field"><span>Fournisseur</span><input class="input" id="bi-sup" list="bi-sups" value="${esc(v.supplier || '')}" placeholder="Ex. Leroy Merlin, Amazon, scierie…"></label>
+        <datalist id="bi-sups">${knownSuppliers().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+        <div class="chips bi-quick">${['Leroy Merlin', 'Brico Dépôt', 'Castorama', 'Würth', 'Internet'].map((x) => `<button type="button" class="chip-btn" data-q="${x}">${x}</button>`).join('')}</div>
+        <label class="field"><span>Site ou lien du produit</span><input class="input" id="bi-link" type="url" inputmode="url" value="${esc(v.link || '')}" placeholder="https://…"></label>
+        <div class="form-2"><label class="field"><span>Prix (€)</span><input class="input" id="bi-price" inputmode="decimal" value="${esc(v.price || '')}"></label>
+        ${qty ? `<label class="field"><span>Quantité</span><input class="input" id="bi-qty" value="${esc(v.qty || '')}"></label>` : ''}</div>`,
+      actions: '<button class="btn ghost" data-close>Annuler</button><button class="btn primary" id="bi-ok">Enregistrer</button>',
+      onOpen: (el, api) => {
+        el.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { el.querySelector('#bi-sup').value = b.dataset.q; });
+        el.querySelector('#bi-ok').onclick = () => {
+          done = true;
+          resolve({ supplier: el.querySelector('#bi-sup').value.trim(), link: el.querySelector('#bi-link').value.trim(), price: el.querySelector('#bi-price').value.trim(), ...(qty ? { qty: el.querySelector('#bi-qty').value.trim() } : {}) });
+          api.close();
+        };
+      },
+    });
+    s.onClose = () => { if (!done) resolve(null); };
+  });
+}
+// Enregistre ces infos sur l'élément d'origine (liste de projet, maison, matériau, machine)
+export async function saveBuyInfo(x, v) {
+  const L = x.list;
+  if (x.mat) return store.update(L.id, {}, { supplier: v.supplier, link: v.link, price: v.price, qty: v.qty });
+  if (x.tool) return store.update(L.id, {}, { shop: v.supplier, link: v.link, price: v.price });
+  if (x.home) return updateEntry(L.id, x.entry.id, { supplier: v.supplier, link: v.link, price: v.price, qty: v.qty });
+  const { qty, ...rest } = v;
+  return updateEntry(L.id, x.entry.id, rest);
+}
