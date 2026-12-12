@@ -8,6 +8,7 @@ import {
 } from './model.js';
 import { renderList } from './list.js';
 import { renderNote } from './note.js';
+import { renderSketch } from './sketch.js';
 import { VERSION } from './config.js';
 import { seedTemplates, seedTools } from './seed.js';
 import { viewTools, viewProjectTools, projectToolsStat } from './tools.js';
@@ -176,6 +177,7 @@ const ROUTES = [
   [/^#\/f\/([\w-]+)$/, viewFolder],
   [/^#\/l\/([\w-]+)$/, (id) => renderList(main(), id, ctx)],
   [/^#\/n\/([\w-]+)$/, (id) => renderNote(main(), id, ctx)],
+  [/^#\/s\/([\w-]+)$/, (id) => renderSketch(main(), id, ctx)],
   [/^#\/photo\/([\w-]+)$/, viewPhoto],
   [/^#\/notes$/, viewNotes],
   [/^#\/listes$/, viewLists],
@@ -259,6 +261,7 @@ function quickCreate(place = currentPlace()) {
   const here = place ? itemTitle(store.get(place.project_id)) + (inFolder ? ' › ' + itemTitle(inFolder) : '') : '';
   const TILES = [
     { k: 'note', icon: 'note', label: 'Note', hint: 'Écrire, noter des cotes' },
+    { k: 'sketch', icon: 'pencil', label: 'Croquis', hint: 'Dessiner un plan à la main' },
     { k: 'photo', icon: 'camera', label: 'Photo', hint: 'Prendre ou importer' },
     { k: 'list', icon: 'list', label: 'Liste', hint: 'À cocher, matériel, pièces' },
     place ? { k: 'folder', icon: 'folder', label: 'Dossier', hint: 'Pour organiser le projet' }
@@ -283,6 +286,9 @@ export async function createKind(kind, place) {
   if (kind === 'note') {
     const it = await store.create('note', { ...target, data: { title: '', body: '', inbox, ...sec } });
     location.hash = '#/n/' + it.id;
+  } else if (kind === 'sketch') {
+    const it = await store.create('sketch', { ...target, data: { title: '', bg: 'grid', strokes: [], inbox, ...(target.project_id && !target.parent_id ? { section: 'conception' } : {}) } });
+    location.hash = '#/s/' + it.id;
   } else if (kind === 'folder') {
     const name = await promptBox('Nouveau dossier', { placeholder: 'Ex. Plans techniques' });
     if (name) await store.create('folder', { ...target, data: { name, ...sec } });
@@ -670,20 +676,21 @@ function viewFolder(id) {
 /* =================== Carnet, listes, photos, à classer =================== */
 let noteQuery = '', noteFilter = 'toutes';
 function viewNotes() {
-  let notes = store.byKind('note').filter((n) => !store.get(n.project_id)?.data?.isTemplate);
+  let notes = store.list((n) => (n.kind === 'note' || n.kind === 'sketch') && !store.get(n.project_id)?.data?.isTemplate);
   if (noteFilter === 'epinglees') notes = notes.filter((n) => n.data.pinned);
   else if (noteFilter === 'aclasser') notes = notes.filter((n) => !n.project_id);
   else if (noteFilter === 'projets') notes = notes.filter((n) => n.project_id);
   const q = noteQuery.toLowerCase();
-  if (q) notes = notes.filter((n) => (itemTitle(n) + ' ' + plainText(n.data.body)).toLowerCase().includes(q));
+  if (q) notes = notes.filter((n) => (itemTitle(n) + ' ' + plainText(n.data.body || '')).toLowerCase().includes(q));
   notes.sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at));
   main().innerHTML = `<div class="page">
-    <div class="page-head"><h1 class="h1">Mes notes</h1><button class="btn primary" id="nn">${icon('plus')}<span>Nouvelle note</span></button></div>
+    <div class="page-head"><h1 class="h1">Mes notes</h1><button class="btn" id="nsk">${icon('pencil')}<span>Croquis</span></button><button class="btn primary" id="nn">${icon('plus')}<span>Note</span></button></div>
     <div class="toolbar"><div class="searchbox">${icon('search')}<input class="input" id="nq" placeholder="Rechercher dans les notes…" value="${esc(noteQuery)}"></div></div>
     <div class="chips">${[['toutes', 'Toutes'], ['epinglees', 'Épinglées'], ['projets', 'Dans un projet'], ['aclasser', 'À classer']].map(([v, l]) => `<button class="chip-btn ${noteFilter === v ? 'on' : ''}" data-f="${v}">${l}</button>`).join('')}</div>
     ${notes.length ? `<div class="rows">${notes.map((n) => itemRow(n, { showPlace: true })).join('')}</div>` : '<div class="empty-card"><p>Aucune note ici.</p></div>'}
   </div>`;
   $('#nn').onclick = () => createKind('note', null);
+  $('#nsk').onclick = () => createKind('sketch', null);
   $$('[data-f]').forEach((b) => b.onclick = () => { noteFilter = b.dataset.f; route(true); });
   const inp = $('#nq');
   inp.oninput = () => { noteQuery = inp.value; route(true); const i = $('#nq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
@@ -815,7 +822,7 @@ function viewSearch() {
       return hay.includes(q);
     }).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 80);
   }
-  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['tool', 'Mon matériel'], ['material', 'Matériaux'], ['homejob', 'Notre maison']];
+  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['sketch', 'Croquis'], ['tool', 'Mon matériel'], ['material', 'Matériaux'], ['homejob', 'Notre maison']];
   main().innerHTML = `<div class="page">
     <div class="searchbox big">${icon('search')}<input class="input" id="sq" placeholder="Rechercher partout : projet, client, note, pièce, référence…" value="${esc(searchQ)}" autofocus></div>
     ${q.length < 2 ? '<p class="muted small">Tapez au moins deux lettres.</p>' : !res.length ? '<p class="muted">Aucun résultat.</p>'
