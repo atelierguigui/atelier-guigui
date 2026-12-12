@@ -1,5 +1,5 @@
 // « Mon matériel » : inventaire des outils par catégorie, et choix des outils pour un chantier.
-import { store, saveImage } from './store.js';
+import { store, saveImage, imageUrl } from './store.js';
 import { esc, icon, $, $$, sheet, menu, promptBox, confirmBox, toast, pickFiles } from './ui.js';
 import { hydrateImages, bar } from './model.js';
 
@@ -14,6 +14,13 @@ export function categories() {
   return [...new Set([...order.filter((c) => used.includes(c)), ...used.sort((a, b) => a.localeCompare(b))])];
 }
 export const isWish = (t) => !!t.data.wish;
+export function warranty(t) {
+  const d = t.data;
+  if (!d.boughtOn || !(+d.warrantyYears > 0)) return null;
+  const end = new Date(d.boughtOn + 'T12:00'); end.setMonth(end.getMonth() + Math.round(+d.warrantyYears * 12));
+  const days = Math.round((end - new Date()) / 86400000);
+  return { end, days, label: days < 0 ? 'Garantie terminée' : days < 92 ? `Garantie : plus que ${days} j` : `Garantie jusqu'au ${end.toLocaleDateString('fr-FR', { month: '2-digit', year: 'numeric' })}`, level: days < 0 ? 'over' : days < 92 ? 'soon' : 'ok' };
+}
 // par défaut : seulement le matériel possédé (c'est lui qui arrive dans les projets)
 const byCat = (wish = false) => {
   const m = new Map(categories().map((c) => [c, []]));
@@ -44,7 +51,11 @@ export function viewTools(root) {
         <div class="tcat-head"><h3>${esc(cat)}</h3><span class="n">${arr.length}</span><span class="grow"></span>
           <button class="icon-btn" data-addcat="${esc(cat)}" aria-label="Ajouter dans ${esc(cat)}">${icon('plus')}</button>
           <button class="icon-btn" data-cat="${esc(cat)}" aria-label="Actions sur la catégorie">${icon('more')}</button></div>
-        <div class="tlist">${list.map((t) => `<div class="trow-wrap"><button class="trow" data-tool="${t.id}">${thumb(t)}<span class="trow-t"><span>${esc(t.data.name)}</span>${[wish && t.data.price ? t.data.price + ' €' : '', t.data.notes].filter(Boolean).length ? `<small>${esc([wish && t.data.price ? t.data.price + ' €' : '', t.data.notes].filter(Boolean).join(' · '))}</small>` : ''}</span></button>
+        <div class="tlist">${list.map((t) => `<div class="trow-wrap"><button class="trow" data-tool="${t.id}">${thumb(t)}<span class="trow-t"><span>${esc(t.data.name)}</span>${(() => {
+            const meta = wish ? [t.data.price ? t.data.price + ' €' : '', t.data.shop, t.data.notes] : [t.data.brand, t.data.shop, t.data.notes];
+            const w = !wish && warranty(t);
+            return `${meta.filter(Boolean).length ? `<small>${esc(meta.filter(Boolean).join(' · '))}</small>` : ''}${w || (!wish && t.data.invoice) ? `<span class="tbadges">${w ? `<em class="wbadge ${w.level}">${esc(w.label)}</em>` : ''}${!wish && t.data.invoice ? `<em class="wbadge doc">${icon('receipt', 'tiny')} Facture</em>` : ''}</span>` : ''}`;
+          })()}</span></button>
           ${wish ? `${t.data.link ? `<a class="icon-btn dim" href="${esc(t.data.link)}" target="_blank" rel="noopener" aria-label="Voir le produit">${icon('chevron')}</a>` : ''}<button class="btn small bought" data-bought="${t.id}">${icon('check')}<span>Acheté</span></button>` : ''}</div>`).join('')}</div>
       </section>`;
     }).join('') : `<div class="empty-card"><p>${wish ? 'Rien à acheter pour l\'instant.' : 'Aucun outil pour l\'instant.'}</p><button class="btn primary" id="t-add2">${icon('plus')}<span>${wish ? 'Ajouter un achat prévu' : 'Ajouter un outil'}</span></button></div>`}
@@ -58,8 +69,8 @@ export function viewTools(root) {
   $$('[data-cat]').forEach((b) => b.onclick = () => catActions(b.dataset.cat));
   $$('[data-bought]').forEach((b) => b.onclick = async () => {
     const t = store.get(b.dataset.bought);
-    await store.update(t.id, {}, { wish: false, boughtAt: new Date().toISOString() });
-    toast(`« ${t.data.name} » est dans votre matériel`, { action: 'Annuler', onAction: () => store.update(t.id, {}, { wish: true }) });
+    await store.update(t.id, {}, { wish: false, boughtAt: new Date().toISOString(), boughtOn: t.data.boughtOn || new Date().toISOString().slice(0, 10) });
+    toast(`« ${t.data.name} » est dans votre matériel. Pensez à joindre la facture.`, { action: 'Facture', ms: 7000, onAction: () => toolForm(store.get(t.id)) });
   });
   const inp = $('#t-q');
   inp.oninput = () => { q = inp.value; viewTools(root); const i = $('#t-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
@@ -79,17 +90,53 @@ export function toolForm(tool, presetCat, presetWish = false) {
       <label class="field"><span>Nom</span><input class="input" id="tf-name" value="${esc(d.name)}" placeholder="Ex. Visseuse Milwaukee M18"></label>
       <label class="field"><span>Catégorie</span><select class="input" id="tf-cat">${catOptions(d.category)}</select></label>
       <div class="field"><span>Statut</span><div class="seg pm-seg tf-st"><button type="button" data-st="own" class="${!d.wish ? 'on' : ''}">Je l'ai</button><button type="button" data-st="wish" class="${d.wish ? 'on' : ''}">À acheter</button></div></div>
-      <div class="form-2 tf-wish" ${d.wish ? '' : 'hidden'}><label class="field"><span>Prix estimé (€)</span><input class="input" id="tf-price" inputmode="decimal" value="${esc(d.price || '')}"></label><label class="field"><span>Lien (facultatif)</span><input class="input" id="tf-link" type="url" value="${esc(d.link || '')}" placeholder="https://…"></label></div>
+      <label class="field"><span>Marque et modèle (facultatif)</span><input class="input" id="tf-brand" value="${esc(d.brand || '')}" placeholder="Ex. Mirka Deros 650CV"></label>
+      <details class="tf-buy" ${d.boughtOn || d.shop || d.invoice || d.price || d.link ? 'open' : ''}><summary>${icon('receipt')}<span class="tf-buy-title">${d.wish ? 'Où l\'acheter' : 'Détails de l\'achat'}</span>${icon('down', 'tiny')}</summary>
+        <div class="form-2"><label class="field"><span class="tf-l-shop">${d.wish ? 'Magasin ou site' : 'Acheté chez'}</span><input class="input" id="tf-shop" value="${esc(d.shop || '')}" placeholder="Ex. Würth, Amazon, Leroy Merlin"></label>
+          <label class="field"><span class="tf-l-price">${d.wish ? 'Prix estimé (€)' : 'Prix payé (€)'}</span><input class="input" id="tf-price" inputmode="decimal" value="${esc(d.price || '')}"></label></div>
+        <label class="field"><span>Lien du produit (facultatif)</span><input class="input" id="tf-link" type="url" value="${esc(d.link || '')}" placeholder="https://…"></label>
+        <div class="tf-owned" ${d.wish ? 'hidden' : ''}>
+          <div class="form-2"><label class="field"><span>Date d'achat</span><input class="input" id="tf-date" type="date" value="${esc(d.boughtOn || '')}"></label>
+            <label class="field"><span>Garantie</span><select class="input" id="tf-war">${[['', 'Non renseignée'], ['1', '1 an'], ['2', '2 ans'], ['3', '3 ans'], ['4', '4 ans'], ['5', '5 ans'], ['10', '10 ans']].map(([v, l]) => `<option value="${v}" ${String(d.warrantyYears || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+          <p class="muted small tf-war-end"></p>
+          <label class="field"><span>N° de série (facultatif)</span><input class="input" id="tf-serial" value="${esc(d.serial || '')}"></label>
+          <div class="field"><span>Facture</span><div class="tf-invoice" id="tf-inv"></div></div>
+        </div>
+      </details>
       <label class="field"><span>Notes (facultatif)</span><input class="input" id="tf-notes" value="${esc(d.notes || '')}" placeholder="Ex. 2 batteries, lame 48 dents"></label>`,
     actions: `${tool ? `<button class="icon-btn" id="tf-del" aria-label="Supprimer">${icon('trash')}</button><span class="grow"></span>` : ''}<button class="btn ghost" data-close>Annuler</button><button class="btn primary" id="tf-ok">${tool ? 'Enregistrer' : 'Ajouter'}</button>`,
     onOpen: (el, api) => {
       const name = el.querySelector('#tf-name'); setTimeout(() => !tool && !photo && name.focus(), 60);
       hydrateImages(el);
       let wishSt = !!d.wish;
+      let invoice = d.invoice || null, invoiceName = d.invoiceName || '';
+      const drawInv = () => {
+        el.querySelector('#tf-inv').innerHTML = invoice
+          ? `<button type="button" class="btn ghost small" id="inv-open">${icon('receipt')}<span>Voir la facture</span></button><button type="button" class="btn ghost small" id="inv-add">${icon('restore')}<span>Remplacer</span></button><button type="button" class="icon-btn dim" id="inv-x" aria-label="Retirer">${icon('close')}</button>`
+          : `<button type="button" class="btn ghost small" id="inv-add">${icon('camera')}<span>Photo ou PDF de la facture</span></button>`;
+        el.querySelector('#inv-add').onclick = async () => {
+          const mode = await menu('Facture', [{ label: 'Prendre en photo', icon: 'camera', value: 'cam' }, { label: 'Choisir une photo ou un PDF', icon: 'receipt', value: 'file' }]);
+          if (!mode) return;
+          const [f] = await pickFiles({ accept: mode === 'cam' ? 'image/*' : 'image/*,application/pdf', capture: mode === 'cam' });
+          if (!f) return;
+          invoice = await saveImage(f); invoiceName = f.name || 'facture'; drawInv(); toast('Facture jointe');
+        };
+        el.querySelector('#inv-open')?.addEventListener('click', async () => { const u = await imageUrl(invoice); if (u) window.open(u, '_blank'); else toast('Facture disponible une fois connecté'); });
+        el.querySelector('#inv-x')?.addEventListener('click', () => { invoice = null; drawInv(); });
+      };
+      drawInv();
+      const drawWar = () => {
+        const w = warranty({ data: { boughtOn: el.querySelector('#tf-date').value, warrantyYears: el.querySelector('#tf-war').value } });
+        el.querySelector('.tf-war-end').textContent = w ? (w.days < 0 ? `Garantie terminée le ${w.end.toLocaleDateString('fr-FR')}` : `Garantie jusqu'au ${w.end.toLocaleDateString('fr-FR')}`) : '';
+      };
+      el.querySelector('#tf-date').onchange = drawWar; el.querySelector('#tf-war').onchange = drawWar; drawWar();
       el.querySelectorAll('[data-st]').forEach((b) => b.onclick = () => {
         wishSt = b.dataset.st === 'wish';
         el.querySelectorAll('[data-st]').forEach((x) => x.classList.toggle('on', x === b));
-        el.querySelector('.tf-wish').hidden = !wishSt;
+        el.querySelector('.tf-owned').hidden = wishSt;
+        el.querySelector('.tf-buy-title').textContent = wishSt ? 'Où l\'acheter' : 'Détails de l\'achat';
+        el.querySelector('.tf-l-shop').textContent = wishSt ? 'Magasin ou site' : 'Acheté chez';
+        el.querySelector('.tf-l-price').textContent = wishSt ? 'Prix estimé (€)' : 'Prix payé (€)';
       });
       el.querySelector('#tf-ph-btn').onclick = async () => {
         const mode = await menu('Photo de l\'outil', [{ label: 'Prendre une photo', icon: 'camera', value: 'cam' }, { label: 'Choisir dans la galerie', icon: 'image', value: 'lib' }]);
@@ -112,7 +159,10 @@ export function toolForm(tool, presetCat, presetWish = false) {
       const save = async (again) => {
         const n = name.value.trim(); if (!n) return name.focus();
         const data = { ...d, name: n, category: sel.value, notes: el.querySelector('#tf-notes').value.trim(), photo, wish: wishSt,
-          price: el.querySelector('#tf-price').value.trim(), link: el.querySelector('#tf-link').value.trim() };
+          price: el.querySelector('#tf-price').value.trim(), link: el.querySelector('#tf-link').value.trim(),
+          brand: el.querySelector('#tf-brand').value.trim(), shop: el.querySelector('#tf-shop').value.trim(),
+          boughtOn: el.querySelector('#tf-date').value, warrantyYears: el.querySelector('#tf-war').value,
+          serial: el.querySelector('#tf-serial').value.trim(), invoice, invoiceName };
         if (tool) await store.setData(tool.id, data);
         else await store.create('tool', { data });
         if (again) {

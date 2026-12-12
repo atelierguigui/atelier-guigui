@@ -792,3 +792,19 @@ em[data-count] { left: calc(50% + 4px); }
 .trow-wrap .trow { border-bottom: 0; flex: 1; min-width: 0; }
 .bought { flex: none; border-color: var(--red); color: var(--red); }
 .tf-st { margin-bottom: 0; }
+/* fiche d'achat des outils */
+.tf-buy { margin: 2px 0 14px; border: 1.5px solid var(--ink); background: var(--surface); padding: 0 12px; }
+.tf-buy summary { display: flex; align-items: center; gap: 10px; min-height: 50px; cursor: pointer; list-style: none; font: 700 15px var(--head); text-transform: uppercase; letter-spacing: .06em; }
+.tf-buy summary::-webkit-details-marker { display: none; }
+.tf-buy summary .ic:first-child { color: var(--red); }
+.tf-buy summary span { flex: 1; }
+.tf-buy[open] summary { border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.tf-buy[open] summary .ic:last-child { transform: rotate(180deg); }
+.tf-war-end { margin: -6px 0 12px; color: var(--text) !important; font-weight: 500; }
+.tf-invoice { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tbadges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.wbadge { font-style: normal; font: 600 10.5px var(--body); padding: 2px 6px; border: 1px solid var(--line-2); color: var(--muted); display: inline-flex; align-items: center; gap: 3px; }
+.wbadge.ok { color: #2f7d4a; border-color: #2f7d4a; }
+.wbadge.soon { color: var(--warn); border-color: var(--warn); }
+.wbadge.over { color: var(--faint); }
+.wbadge .ic { width: 12px; height: 12px; }

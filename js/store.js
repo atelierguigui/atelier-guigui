@@ -346,7 +346,7 @@ export async function compressImage(file, max = 2000, quality = 0.82) {
 // Enregistre l'image sur l'appareil tout de suite, puis l'envoie quand la connexion est là.
 export async function saveImage(file) {
   const blob = await compressImage(file);
-  const ext = blob.type === 'image/png' ? 'png' : 'jpg';
+  const ext = blob.type === 'application/pdf' ? 'pdf' : blob.type === 'image/png' ? 'png' : 'jpg';
   const owner = status.user?.id || 'demo';
   const path = `${owner}/${uid()}.${ext}`;
   await idb.put('blobs', { blob, type: blob.type || 'image/jpeg', uploaded: false }, path);
