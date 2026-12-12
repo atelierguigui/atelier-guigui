@@ -1,6 +1,6 @@
 // Croquis à main levée : page vierge ou quadrillée, stylet ou doigt,
 // lignes redressées automatiquement (comme un plan), cotes, texte, gomme.
-import { store } from './store.js';
+import { store, imageUrl } from './store.js';
 import { esc, icon, $, $$, toast, promptBox, menu, confirmBox, debounce } from './ui.js';
 import { itemTitle, pathOf, routeOf, placeLabel, pickDestination } from './model.js';
 
@@ -75,11 +75,12 @@ function drawArrowHead(ctx, a, b, size) {
   ctx.lineTo(b[0] - size * Math.cos(ang + 0.45), b[1] - size * Math.sin(ang + 0.45));
   ctx.stroke();
 }
-export function renderScene(ctx, d, { w, h, view = { s: 1, x: 0, y: 0 }, grid = true, paper = '#FFFFFF' }) {
+export function renderScene(ctx, d, { w, h, view = { s: 1, x: 0, y: 0 }, grid = true, paper = '#FFFFFF', img = null }) {
   ctx.save();
-  ctx.fillStyle = paper; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = d.photo ? '#2a2a2a' : paper; ctx.fillRect(0, 0, w, h);
   ctx.translate(view.x, view.y); ctx.scale(view.s, view.s);
-  if (grid && d.bg === 'grid') {
+  if (d.photo && img && d.pw) ctx.drawImage(img, 0, 0, d.pw, d.ph);
+  if (grid && d.bg === 'grid' && !d.photo) {
     const x0 = Math.floor(-view.x / view.s / GRID) * GRID, y0 = Math.floor(-view.y / view.s / GRID) * GRID;
     const x1 = x0 + w / view.s + GRID * 2, y1 = y0 + h / view.s + GRID * 2;
     ctx.lineWidth = 1 / view.s;
@@ -102,7 +103,7 @@ export function renderScene(ctx, d, { w, h, view = { s: 1, x: 0, y: 0 }, grid = 
         ctx.save(); ctx.translate(mx, my); ctx.rotate(ta);
         ctx.font = `600 ${18 + s.w * 2}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
         const tw = ctx.measureText(s.label).width;
-        ctx.fillStyle = paper; ctx.fillRect(-tw / 2 - 4, -26 - s.w * 2, tw + 8, 22 + s.w * 2);
+        ctx.fillStyle = d.photo ? 'rgba(255,255,255,.88)' : paper; ctx.fillRect(-tw / 2 - 4, -26 - s.w * 2, tw + 8, 22 + s.w * 2);
         ctx.fillStyle = s.c; ctx.fillText(s.label, 0, -6);
         ctx.restore();
       }
@@ -122,16 +123,17 @@ export function renderScene(ctx, d, { w, h, view = { s: 1, x: 0, y: 0 }, grid = 
 }
 function bounds(d) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  if (d.photo && d.pw) { x0 = 0; y0 = 0; x1 = d.pw; y1 = d.ph; }
   for (const s of d.strokes || []) for (const p of s.p) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0] + (s.t === 'text' ? 160 : 0)); y1 = Math.max(y1, p[1] + (s.t === 'text' ? 30 : 0)); }
   return isFinite(x0) ? { x0, y0, x1, y1 } : null;
 }
-export function makeThumb(d) {
+export function makeThumb(d, img = null) {
   const W = 480, H = 340, c = document.createElement('canvas'); c.width = W; c.height = H;
   const b = bounds(d); const ctx = c.getContext('2d');
   let view = { s: 0.5, x: 0, y: 0 };
   if (b) { const pad = 30, s = Math.min(1.2, (W - pad * 2) / Math.max(1, b.x1 - b.x0), (H - pad * 2) / Math.max(1, b.y1 - b.y0)); view = { s, x: (W - (b.x1 - b.x0) * s) / 2 - b.x0 * s, y: (H - (b.y1 - b.y0) * s) / 2 - b.y0 * s }; }
-  renderScene(ctx, d, { w: W, h: H, view });
-  return c.toDataURL('image/jpeg', 0.72);
+  renderScene(ctx, d, { w: W, h: H, view, img });
+  try { return c.toDataURL('image/jpeg', 0.72); } catch { return null; }
 }
 
 /* ---------- Écran de l'éditeur ---------- */
@@ -145,12 +147,13 @@ export function renderSketch(root, id, ctx) {
   let tool = 'pen', color = COLORS[0], width = WIDTHS[1], smart = localStorage.getItem('smartLines') !== '0';
   const undo = [], redo = [];
   let view = { s: 1, x: 0, y: 0 };
+  let img = null;
 
   document.body.classList.add('sketch-on');
   root.innerHTML = `<div class="sk">
     <div class="sk-top">
       <a class="icon-btn" href="${up}" id="sk-back" aria-label="Retour">${icon('back')}</a>
-      <input class="sk-title" id="sk-title" placeholder="Croquis sans titre" value="${esc(d.title || '')}">
+      <input class="sk-title" id="sk-title" placeholder="${d.photo ? 'Relevé sans titre' : 'Croquis sans titre'}" value="${esc(d.title || '')}">
       <button class="icon-btn" id="sk-undo" aria-label="Annuler">${icon('restore')}</button>
       <button class="icon-btn" id="sk-redo" aria-label="Rétablir">${icon('restore', 'flip')}</button>
       <button class="icon-btn" id="sk-more" aria-label="Options">${icon('more')}</button>
@@ -185,12 +188,12 @@ export function renderSketch(root, id, ctx) {
   const draw = () => {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const scene = live ? { ...d, strokes: [...d.strokes, live] } : d;
-    renderScene(g, scene, { w: W, h: H, view });
+    renderScene(g, scene, { w: W, h: H, view, img });
   };
   const hint = (t) => { const h = $('#sk-hint'); h.textContent = t; h.classList.add('on'); clearTimeout(hint.t); hint.t = setTimeout(() => h.classList.remove('on'), 1400); };
 
   const persist = debounce(() => {
-    store.update(id, {}, { title: $('#sk-title')?.value.trim() ?? d.title, bg: d.bg, strokes: d.strokes, thumb: makeThumb(d) });
+    store.update(id, {}, { title: $('#sk-title')?.value.trim() ?? d.title, bg: d.bg, strokes: d.strokes, pw: d.pw, ph: d.ph, thumb: makeThumb(d, img) || store.get(id)?.data?.thumb });
   }, 700);
   const commit = (fn) => { undo.push(JSON.stringify(d.strokes)); if (undo.length > 80) undo.shift(); redo.length = 0; fn(); draw(); persist(); };
 
@@ -295,7 +298,8 @@ export function renderSketch(root, id, ctx) {
   $('#sk-title').oninput = persist;
   $('#sk-more').onclick = async () => {
     const c = await menu('Croquis', [
-      { label: d.bg === 'grid' ? 'Page vierge (sans carreaux)' : 'Page à petits carreaux', icon: 'template', value: 'bg' },
+      !d.photo && { label: d.bg === 'grid' ? 'Page vierge (sans carreaux)' : 'Page à petits carreaux', icon: 'template', value: 'bg' },
+      d.photo && { label: 'Voir la photo d\'origine', icon: 'photo', value: 'orig' },
       { label: 'Recentrer le dessin', icon: 'search', value: 'fit' },
       { label: 'Ranger / déplacer', icon: 'move', value: 'move' },
       { label: 'Enregistrer en image', icon: 'download', value: 'png' },
@@ -303,6 +307,7 @@ export function renderSketch(root, id, ctx) {
     ]);
     if (c === 'bg') { d.bg = d.bg === 'grid' ? 'blank' : 'grid'; draw(); persist(); }
     if (c === 'fit') fit();
+    if (c === 'orig') { const u = await imageUrl(d.photo); if (u) window.open(u, '_blank'); }
     if (c === 'move') { persist.flush(); const dd = await pickDestination(store.get(id)); if (dd) { await store.move(id, dd); toast('Croquis rangé dans ' + placeLabel(store.get(id))); } }
     if (c === 'png') exportPng();
     if (c === 'clear' && await confirmBox('Effacer tout le dessin ? (Annuler reste possible)', { ok: 'Tout effacer', danger: true })) commit(() => { d.strokes = []; });
@@ -316,18 +321,33 @@ export function renderSketch(root, id, ctx) {
     const b = bounds(d) || { x0: 0, y0: 0, x1: 800, y1: 600 }; const pad = 60, k = 2;
     const w = (b.x1 - b.x0 + pad * 2) * k, h = (b.y1 - b.y0 + pad * 2) * k;
     const c = document.createElement('canvas'); c.width = Math.min(w, 6000); c.height = Math.min(h, 6000);
-    renderScene(c.getContext('2d'), d, { w: c.width, h: c.height, view: { s: k, x: (pad - b.x0) * k, y: (pad - b.y0) * k } });
+    renderScene(c.getContext('2d'), d, { w: c.width, h: c.height, view: { s: k, x: (pad - b.x0) * k, y: (pad - b.y0) * k }, img });
     const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = (d.title || 'croquis').replace(/[^\p{L}\p{N} _.-]/gu, '') + '.png'; a.click();
   }
 
   const ro = new ResizeObserver(resize); ro.observe(wrap);
   resize();
-  if (d.strokes.length) fit();
+  if (d.photo) {
+    // relevé sur photo : la photo d'origine reste intacte, les traits sont enregistrés à part
+    imageUrl(d.photo).then((u) => {
+      if (!u) { hint('Photo disponible une fois synchronisée'); return; }
+      const im = new Image();
+      im.onload = () => {
+        img = im;
+        if (!d.pw) { d.pw = 1000; d.ph = Math.round(1000 * im.naturalHeight / im.naturalWidth); }
+        fit(); persist();
+      };
+      im.src = u;
+    });
+    if (smart && !d.strokes.length) hint('Cotes : choisissez l\'outil Cote et tirez d\'un point à l\'autre');
+  } else if (d.strokes.length) fit();
   else hint('Dessinez : les traits presque droits se redressent tout seuls');
+  if (d.photo) { color = COLORS[1]; $$('[data-color]').forEach((x) => x.classList.toggle('on', x.dataset.color === color)); }
+  if (d.photo && !d.strokes.length) { tool = 'dim'; $$('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === 'dim')); }
   if (!d.title) setTimeout(() => {}, 0);
   return () => {
     persist.flush(); ro.disconnect(); document.body.classList.remove('sketch-on');
     const cur = store.get(id);
-    if (cur && !cur.deleted_at && !(cur.data.strokes || []).length && !cur.data.title) store.remove(id); // croquis vide abandonné
+    if (cur && !cur.deleted_at && !(cur.data.strokes || []).length && !cur.data.title && !cur.data.photo) store.remove(id); // croquis vide abandonné
   };
 }

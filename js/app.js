@@ -262,6 +262,7 @@ function quickCreate(place = currentPlace()) {
   const TILES = [
     { k: 'note', icon: 'note', label: 'Note', hint: 'Écrire, noter des cotes' },
     { k: 'sketch', icon: 'pencil', label: 'Croquis', hint: 'Dessiner un plan à la main' },
+    { k: 'releve', icon: 'ruler', label: 'Relevé', hint: 'Photo + cotes dessinées dessus' },
     { k: 'photo', icon: 'camera', label: 'Photo', hint: 'Prendre ou importer' },
     { k: 'list', icon: 'list', label: 'Liste', hint: 'À cocher, matériel, pièces' },
     place ? { k: 'folder', icon: 'folder', label: 'Dossier', hint: 'Pour organiser le projet' }
@@ -286,6 +287,14 @@ export async function createKind(kind, place) {
   if (kind === 'note') {
     const it = await store.create('note', { ...target, data: { title: '', body: '', inbox, ...sec } });
     location.hash = '#/n/' + it.id;
+  } else if (kind === 'releve') {
+    const mode = await menu('Relevé de cotes', [{ label: 'Prendre une photo', icon: 'camera', value: 'cam' }, { label: 'Choisir dans la galerie', icon: 'image', value: 'lib' }]);
+    if (!mode) return;
+    const [f] = await pickFiles({ capture: mode === 'cam' });
+    if (!f) return;
+    const path = await saveImage(f);
+    const it = await store.create('sketch', { ...target, data: { title: '', bg: 'photo', photo: path, strokes: [], inbox, ...(target.project_id && !target.parent_id ? { section: 'conception' } : {}) } });
+    location.hash = '#/s/' + it.id;
   } else if (kind === 'sketch') {
     const it = await store.create('sketch', { ...target, data: { title: '', bg: 'grid', strokes: [], inbox, ...(target.project_id && !target.parent_id ? { section: 'conception' } : {}) } });
     location.hash = '#/s/' + it.id;
@@ -785,12 +794,18 @@ function viewPhoto(id) {
       <a class="icon-btn" id="pdl" download aria-label="Télécharger">${icon('download')}</a><button class="icon-btn" data-more="${id}">${icon('more')}</button></div>
     <div class="photo-big"><img data-img="${esc(ph.data.path)}" alt=""></div>
     <label class="field"><span>Description</span><textarea class="input" id="pcap" rows="2" placeholder="Ex. Mur côté fenêtre, prise à 1,20 m">${esc(ph.data.caption || '')}</textarea></label>
-    <button class="btn ghost" id="pmove">${icon('move')}<span>${ph.data.inbox || !ph.project_id ? 'Ranger dans un projet' : 'Déplacer'}</span></button>
+    <div class="photo-actions"><button class="btn primary" id="pannot">${icon('ruler')}<span>Coter / annoter</span></button>
+    <button class="btn ghost" id="pmove">${icon('move')}<span>${ph.data.inbox || !ph.project_id ? 'Ranger' : 'Déplacer'}</span></button></div>
+    <p class="muted small">« Coter / annoter » crée un relevé à part : la photo d'origine n'est jamais modifiée.</p>
   </div>`;
   current.live = false;
   $('#pb').onclick = () => back('#/photos');
   imageUrl(ph.data.path).then((u) => { if (u) $('#pdl').href = u; });
   $('#pcap').onchange = (e) => store.update(id, {}, { caption: e.target.value });
+  $('#pannot').onclick = async () => {
+    const it = await store.create('sketch', { parent_id: ph.parent_id, project_id: ph.project_id, data: { title: ph.data.caption || '', bg: 'photo', photo: ph.data.path, sourcePhoto: id, strokes: [], inbox: !ph.project_id, ...(ph.project_id && !ph.parent_id ? { section: 'conception' } : {}) } });
+    location.hash = '#/s/' + it.id;
+  };
   $('#pmove').onclick = async () => { const d = await pickDestination(ph); if (d) { await store.move(id, d); toast('Photo rangée'); current.live = true; route(true); } };
 }
 

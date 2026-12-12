@@ -63,7 +63,7 @@ export function itemTitle(it) {
   if (it.kind === 'note') return d.title?.trim() || firstLine(d.body) || 'Note sans titre';
   if (it.kind === 'photo') return d.caption?.trim() || 'Photo du ' + fdate(it.created_at);
   if (it.kind === 'homejob') return d.title?.trim() || 'Finition';
-  if (it.kind === 'sketch') return d.title?.trim() || 'Croquis du ' + fdate(it.created_at);
+  if (it.kind === 'sketch') return d.title?.trim() || (d.photo ? 'Relevé du ' : 'Croquis du ') + fdate(it.created_at);
   return d.name?.trim() || 'Sans titre';
 }
 function firstLine(html = '') {
@@ -134,7 +134,7 @@ export function itemRow(it, { showPlace = false, handle = false, folderOnly = fa
   } else if (it.kind === 'photo') {
     meta = `<span>${fdate(it.created_at)}</span>`;
   } else if (it.kind === 'sketch') {
-    meta = `<span>Croquis · ${(it.data.strokes || []).length} trait(s)</span>`;
+    meta = `<span>${it.data.photo ? 'Relevé sur photo' : 'Croquis'} · ${(it.data.strokes || []).filter((x) => x.t === 'dim').length} cote(s)</span>`;
   }
   if (showPlace) meta = `<span class="place">${esc(placeLabel(it))}</span>` + meta;
   if (folderOnly) {
