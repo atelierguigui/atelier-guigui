@@ -808,3 +808,6 @@ em[data-count] { left: calc(50% + 4px); }
 .wbadge.soon { color: var(--warn); border-color: var(--warn); }
 .wbadge.over { color: var(--faint); }
 .wbadge .ic { width: 12px; height: 12px; }
+.jf-add .qty { width: 64px; flex: none; text-align: center; }
+.to-buy { color: var(--red) !important; display: inline-flex; align-items: center; gap: 4px; }
+.to-buy .ic { width: 13px; height: 13px; }

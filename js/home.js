@@ -67,6 +67,7 @@ function card(j) {
     <div class="hcard-img" data-img="${esc(img || '')}">${img ? '' : icon('photo')}${d.done && d.after ? '<span class="after-tag">Après</span>' : ''}</div>
     <div class="hcard-body">
       <div class="hcard-text">${d.room ? `<small>${esc(d.room)}</small>` : ''}<b>${esc(d.title)}</b>${d.done && d.doneAt ? `<small class="ok">Fait le ${fdate(d.doneAt)}</small>` : ''}
+        ${(d.buy || []).some((x) => !x.done) ? `<small class="to-buy">${icon('material', 'tiny')} ${(d.buy || []).filter((x) => !x.done).length} à acheter</small>` : ''}
         ${!d.done ? `<div class="hprog">${bar(jobPct(j))}<span>${jobPct(j)} %</span></div>${(d.steps || []).length ? `<small>${d.steps.filter((x) => x.done).length}/${d.steps.length} étapes</small>` : ''}` : ''}</div>
       <button class="check big-check ${d.done ? 'on' : ''}" data-done="${j.id}" aria-label="${d.done ? 'Décocher' : 'C\'est fait'}">${icon('check')}</button>
     </div>
@@ -82,6 +83,7 @@ function jobForm(job) {
   const d = job?.data || { title: '', room: room || '', notes: '', photo: null, done: false };
   let photo = d.photo || null, after = d.after || null;
   let steps = (d.steps || []).map((x) => ({ ...x }));
+  let buy = (d.buy || []).map((x) => ({ ...x }));
   let progress = +d.progress || 0;
   sheet({
     title: job ? 'Finition' : 'Nouvelle finition',
@@ -93,6 +95,10 @@ function jobForm(job) {
         <div class="jf-add"><input class="input" id="jf-step" placeholder="Ajouter une étape (ex. poncer, peindre…)" enterkeyhint="done"><button type="button" class="btn small" id="jf-step-ok">${icon('plus')}</button></div>
         <div class="jf-pct" id="jf-pct"><small>Sans étapes, choisissez où vous en êtes :</small><div class="seg pctseg">${[0, 25, 50, 75, 100].map((v) => `<button type="button" data-pct="${v}">${v} %</button>`).join('')}</div></div>
       </div>
+      <div class="field"><span>À acheter pour cette finition</span>
+        <div class="jf-steps" id="jf-buy"></div>
+        <div class="jf-add"><input class="input qty" id="jf-bq" inputmode="decimal" placeholder="Qté"><input class="input" id="jf-bt" placeholder="Ex. Colle MS polymère" enterkeyhint="done"><button type="button" class="btn small" id="jf-bok">${icon('plus')}</button></div>
+        <small class="muted">Ajouté automatiquement à la Liste d'achats.</small></div>
       <label class="field"><span>Notes (facultatif)</span><input class="input" id="jf-notes" value="${esc(d.notes || '')}" placeholder="Ex. Colle MS polymère, 3 m"></label>
       ${job && d.done ? `<div class="field"><span>Photo du résultat</span><div class="cover-pick ${after ? '' : 'empty'}" id="jf-af" data-img="${esc(after || '')}"><button type="button" class="btn ghost small" id="jf-af-btn">${icon('camera')}<span>${after ? 'Changer' : 'Ajouter la photo « après »'}</span></button></div></div>` : ''}`,
     actions: `${job ? `<button class="icon-btn" id="jf-del" aria-label="Supprimer">${icon('trash')}</button><span class="grow"></span>` : ''}<button class="btn ghost" data-close>Annuler</button><button class="btn primary" id="jf-ok">${job ? 'Enregistrer' : 'Ajouter'}</button>`,
@@ -109,6 +115,19 @@ function jobForm(job) {
         box.querySelectorAll('[data-sx]').forEach((b) => b.onclick = () => { steps.splice(+b.dataset.sx, 1); drawSteps(); });
       };
       drawSteps();
+      const drawBuy = () => {
+        const box = el.querySelector('#jf-buy');
+        box.innerHTML = buy.map((x, i) => `<div class="jf-step ${x.done ? 'done' : ''}"><button type="button" class="check ${x.done ? 'on' : ''}" data-bi="${i}" aria-label="Acheté">${icon('check')}</button><span>${x.qty ? `<b>${esc(x.qty)} ×</b> ` : ''}${esc(x.text)}</span><button type="button" class="icon-btn dim" data-bx="${i}" aria-label="Retirer">${icon('close')}</button></div>`).join('');
+        box.querySelectorAll('[data-bi]').forEach((b) => b.onclick = () => { buy[+b.dataset.bi].done = !buy[+b.dataset.bi].done; drawBuy(); });
+        box.querySelectorAll('[data-bx]').forEach((b) => b.onclick = () => { buy.splice(+b.dataset.bx, 1); drawBuy(); });
+      };
+      drawBuy();
+      const addBuy = () => {
+        const t2 = el.querySelector('#jf-bt'), q2 = el.querySelector('#jf-bq'); const v = t2.value.trim(); if (!v) return t2.focus();
+        buy.push({ id: crypto.randomUUID(), text: v, qty: q2.value.trim(), done: false }); t2.value = ''; q2.value = ''; drawBuy(); t2.focus();
+      };
+      el.querySelector('#jf-bok').onclick = addBuy;
+      el.querySelector('#jf-bt').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addBuy(); } };
       const addStep = () => { const inp = el.querySelector('#jf-step'); const v = inp.value.trim(); if (!v) return; steps.push({ id: crypto.randomUUID(), text: v, done: false }); inp.value = ''; drawSteps(); inp.focus(); };
       el.querySelector('#jf-step-ok').onclick = addStep;
       el.querySelector('#jf-step').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addStep(); } };
@@ -131,11 +150,16 @@ function jobForm(job) {
         const title = t.value.trim(); if (!title) return t.focus();
         const allDone = steps.length ? steps.every((x) => x.done) : progress === 100;
         const finished = allDone && !d.done;
-        const data = { ...d, title, room: sel.value === '__new' ? '' : sel.value, notes: el.querySelector('#jf-notes').value.trim(), photo, after, steps, progress,
+        const pendingBuy = el.querySelector('#jf-bt').value.trim();
+        if (pendingBuy) buy.push({ id: crypto.randomUUID(), text: pendingBuy, qty: el.querySelector('#jf-bq').value.trim(), done: false });
+        const data = { ...d, title, room: sel.value === '__new' ? '' : sel.value, notes: el.querySelector('#jf-notes').value.trim(), photo, after, steps, progress, buy,
           done: allDone ? true : (steps.length || progress < 100 ? false : d.done), doneAt: allDone ? (d.doneAt || new Date().toISOString()) : null };
         if (finished) toast('Terminé ! Bravo.');
         if (job) await store.setData(job.id, data); else await store.create('homejob', { data });
-        api.close(); if (!job) toast('Finition ajoutée');
+        api.close();
+        const nb = buy.filter((x) => !x.done).length;
+        if (!job) toast(nb ? `Finition ajoutée · ${nb} article${nb > 1 ? 's' : ''} dans la Liste d'achats` : 'Finition ajoutée');
+        else if (nb && nb !== (d.buy || []).filter((x) => !x.done).length) toast('Liste d\'achats mise à jour');
       };
       t.onkeydown = (e) => { if (e.key === 'Enter') el.querySelector('#jf-ok').click(); };
       el.querySelector('#jf-del')?.addEventListener('click', async () => { api.close(); await store.remove(job.id); toast('Finition supprimée', { action: 'Annuler', onAction: () => store.restore(job.id) }); });

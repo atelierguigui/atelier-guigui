@@ -703,19 +703,19 @@ function viewShopping() {
   const items = shoppingItems();
   const groups = new Map();
   items.forEach((x) => {
-    const key = buyGroup === 'projet' ? (x.project ? itemTitle(x.project) : 'À classer') : (x.entry.supplier?.trim() || 'Fournisseur non précisé');
+    const key = buyGroup === 'projet' ? (x.home ? 'Notre maison' : x.project ? itemTitle(x.project) : 'À classer') : (x.entry.supplier?.trim() || 'Fournisseur non précisé');
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(x);
   });
   main().innerHTML = `<div class="page narrow">
     <div class="page-head"><h1 class="h1">À acheter</h1></div>
-    <p class="muted small">Tout le matériel pas encore disponible, dans toutes les listes « Matériel » des projets. Cocher ici coche aussi dans le projet.</p>
+    <p class="muted small">Tout le matériel pas encore disponible : listes « Matériel » des projets et achats notés dans « Notre maison ». Cocher ici coche aussi à la source.</p>
     <div class="chips"><button class="chip-btn ${buyGroup === 'projet' ? 'on' : ''}" data-g="projet">Par projet</button><button class="chip-btn ${buyGroup === 'fournisseur' ? 'on' : ''}" data-g="fournisseur">Par fournisseur</button></div>
     ${items.length ? [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([k, arr]) => `<h3 class="group-title">${esc(k)} <span class="n">${arr.length}</span></h3>
       <div class="entries">${arr.map((x) => `<div class="entry buy" data-l="${x.list.id}" data-e="${x.entry.id}">
         <button class="check" data-buy aria-label="Acheté">${icon('check')}</button>
-        <a class="e-main e-name" href="#/l/${x.list.id}"><b>${esc(x.entry.text)}</b><small>${esc([x.missing ? `Manque ${x.missing}` : '', x.entry.dims, x.entry.ref, buyGroup === 'projet' ? x.entry.supplier : (x.project ? itemTitle(x.project) : '')].filter(Boolean).join(' · '))}</small></a>
-        <span class="cval"><b>${+x.entry.have || 0}</b>/${+x.entry.need || 0}</span>
+        <a class="e-main e-name" href="${x.home ? '#/maison' : '#/l/' + x.list.id}"><b>${esc(x.entry.text)}</b><small>${esc(x.home ? ['Pour : ' + (x.list.data.title || ''), x.entry.qty ? 'Qté ' + x.entry.qty : ''].filter(Boolean).join(' · ') : [x.missing ? `Manque ${x.missing}` : '', x.entry.dims, x.entry.ref, buyGroup === 'projet' ? x.entry.supplier : (x.project ? itemTitle(x.project) : '')].filter(Boolean).join(' · '))}</small></a>
+        ${x.home ? '' : `<span class="cval"><b>${+x.entry.have || 0}</b>/${+x.entry.need || 0}</span>`}
       </div>`).join('')}</div>`).join('')
       : `<div class="empty-card done">${icon('check')}<p>Rien à acheter pour l'instant.<br>Le matériel des listes « Matériel et fournitures » apparaît ici.</p></div>`}
   </div>`;
@@ -726,7 +726,7 @@ function viewShopping() {
     b.classList.add('on'); row.classList.add('done');
     setTimeout(async () => {
       await updateEntry(row.dataset.l, row.dataset.e, { done: true, have: Math.max(+x.entry.have || 0, +x.entry.need || 0) });
-      toast('Marqué comme acheté', { action: 'Annuler', onAction: () => updateEntry(row.dataset.l, row.dataset.e, { done: false, have: x.entry.have || 0 }) });
+      toast('Marqué comme acheté', { action: 'Annuler', onAction: () => updateEntry(row.dataset.l, row.dataset.e, { done: false, have: x.home ? 0 : x.entry.have || 0 }) });
     }, 250);
   });
 }

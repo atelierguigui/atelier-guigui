@@ -20,11 +20,22 @@ export function shoppingItems() {
       out.push({ list, entry: e, section, missing: need ? Math.max(0, need - have) : null, project: list.project_id ? store.get(list.project_id) : null });
     });
   });
+  // achats notés dans les finitions de « Notre maison »
+  store.byKind('homejob').forEach((job) => {
+    (job.data.buy || []).forEach((e) => {
+      if (e.done) return;
+      out.push({ list: job, entry: { ...e, need: e.qty || 0, have: 0 }, section: '', missing: +e.qty || null, project: null, home: true });
+    });
+  });
   return out;
 }
 export async function updateEntry(listId, entryId, patch) {
   const list = store.get(listId);
   if (!list) return;
+  if (list.kind === 'homejob') {
+    await store.update(listId, {}, { buy: (list.data.buy || []).map((e) => (e.id === entryId ? { ...e, done: !!patch.done } : e)) });
+    return;
+  }
   await store.update(listId, {}, { entries: list.data.entries.map((e) => (e.id === entryId ? { ...e, ...patch } : e)) });
 }
 
