@@ -49,13 +49,13 @@ export function sectionOf(it) {
   if (/relev|cote|croquis|plan|dessin|concept|inspir|idée|idee|avant travaux|implant|mesure|esquisse/.test(n)) return 'conception';
   if (/fabric|matéri|materi|pièce|piece|découp|decoup|assembl|finition|pose|outil|étape|etape|montage|livraison|chantier/.test(n)) return 'fabrication';
   if (/info|général|general|client|tâche|tache/.test(n)) return 'infos';
-  if (it.kind === 'sketch') return 'conception';
+  if (it.kind === 'sketch' || it.kind === 'plan') return 'conception';
   if (it.kind === 'list') return 'fabrication';
   if (it.kind === 'photo') return 'fabrication';
   return 'infos';
 }
 
-export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo', tool: 'tool', homejob: 'house', material: 'material', sketch: 'pencil' };
+export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo', tool: 'tool', homejob: 'house', material: 'material', sketch: 'pencil', plan: 'plan' };
 
 export function itemTitle(it) {
   if (!it) return '';
@@ -117,8 +117,10 @@ export function routeOf(it) {
   if (it.kind === 'tool') return '#/materiel';
   if (it.kind === 'material') return '#/materiel?t=mat';
   if (it.kind === 'homejob') return '#/maison';
-  return { project: '#/p/', folder: '#/f/', list: '#/l/', note: '#/n/', photo: '#/photo/', sketch: '#/s/' }[it.kind] + it.id;
+  return { project: '#/p/', folder: '#/f/', list: '#/l/', note: '#/n/', photo: '#/photo/', sketch: '#/s/', plan: '#/plan/' }[it.kind] + it.id;
 }
+
+const planThumb = (p) => { const vs = p.data.versions || []; return (vs.find((v) => v.id === p.data.current) || vs[vs.length - 1])?.thumb; };
 
 /* ---------- Ligne d'élément ---------- */
 export function itemRow(it, { showPlace = false, handle = false, folderOnly = false } = {}) {
@@ -133,6 +135,9 @@ export function itemRow(it, { showPlace = false, handle = false, folderOnly = fa
     meta = `<span>${esc(plainText(it.data.body).slice(0, 90))}</span>`;
   } else if (it.kind === 'photo') {
     meta = `<span>${fdate(it.created_at)}</span>`;
+  } else if (it.kind === 'plan') {
+    const n = (it.data.versions || []).length;
+    meta = `<span>Plan${n > 1 ? ` · ${n} versions` : ''}</span>`;
   } else if (it.kind === 'sketch') {
     meta = `<span>${it.data.photo ? 'Relevé sur photo' : 'Croquis'} · ${(it.data.strokes || []).filter((x) => x.t === 'dim').length} cote(s)</span>`;
   }
@@ -143,6 +148,7 @@ export function itemRow(it, { showPlace = false, handle = false, folderOnly = fa
   }
   const thumb = it.kind === 'photo'
     ? `<div class="row-thumb" data-img="${esc(it.data.path)}"></div>`
+    : it.kind === 'plan' && planThumb(it) ? `<div class="row-thumb" style="background-image:url('${planThumb(it)}')"></div>`
     : it.kind === 'sketch' && it.data.thumb ? `<div class="row-thumb" style="background-image:url('${it.data.thumb}')"></div>`
     : `<div class="row-ic k-${it.kind}">${icon(KIND_ICON[it.kind])}</div>`;
   return `<div class="row" data-id="${it.id}">

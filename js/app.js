@@ -9,6 +9,7 @@ import {
 import { renderList } from './list.js';
 import { renderNote } from './note.js';
 import { renderSketch } from './sketch.js';
+import { viewPlans, renderPlan, addPlans } from './plans.js';
 import { VERSION } from './config.js';
 import { seedTemplates, seedTools } from './seed.js';
 import { viewTools, viewProjectTools, projectToolsStat } from './tools.js';
@@ -178,6 +179,8 @@ const ROUTES = [
   [/^#\/l\/([\w-]+)$/, (id) => renderList(main(), id, ctx)],
   [/^#\/n\/([\w-]+)$/, (id) => renderNote(main(), id, ctx)],
   [/^#\/s\/([\w-]+)$/, (id) => renderSketch(main(), id, ctx)],
+  [/^#\/plans$/, () => viewPlans(main())],
+  [/^#\/plan\/([\w-]+)$/, (id) => renderPlan(main(), id, ctx)],
   [/^#\/photo\/([\w-]+)$/, viewPhoto],
   [/^#\/notes$/, viewNotes],
   [/^#\/listes$/, viewLists],
@@ -263,6 +266,7 @@ function quickCreate(place = currentPlace()) {
     { k: 'note', icon: 'note', label: 'Note', hint: 'Écrire, noter des cotes' },
     { k: 'sketch', icon: 'pencil', label: 'Croquis', hint: 'Dessiner un plan à la main' },
     { k: 'releve', icon: 'ruler', label: 'Relevé', hint: 'Photo + cotes dessinées dessus' },
+    { k: 'plan', icon: 'plan', label: 'Plan', hint: 'PDF ou photo d\'un plan' },
     { k: 'photo', icon: 'camera', label: 'Photo', hint: 'Prendre ou importer' },
     { k: 'list', icon: 'list', label: 'Liste', hint: 'À cocher, matériel, pièces' },
     place ? { k: 'folder', icon: 'folder', label: 'Dossier', hint: 'Pour organiser le projet' }
@@ -287,6 +291,8 @@ export async function createKind(kind, place) {
   if (kind === 'note') {
     const it = await store.create('note', { ...target, data: { title: '', body: '', inbox, ...sec } });
     location.hash = '#/n/' + it.id;
+  } else if (kind === 'plan') {
+    await addPlans(target, inbox);
   } else if (kind === 'releve') {
     const mode = await menu('Relevé de cotes', [{ label: 'Prendre une photo', icon: 'camera', value: 'cam' }, { label: 'Choisir dans la galerie', icon: 'image', value: 'lib' }]);
     if (!mode) return;
@@ -837,7 +843,7 @@ function viewSearch() {
       return hay.includes(q);
     }).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 80);
   }
-  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['sketch', 'Croquis'], ['tool', 'Mon matériel'], ['material', 'Matériaux'], ['homejob', 'Notre maison']];
+  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['sketch', 'Croquis'], ['plan', 'Plans'], ['tool', 'Mon matériel'], ['material', 'Matériaux'], ['homejob', 'Notre maison']];
   main().innerHTML = `<div class="page">
     <div class="searchbox big">${icon('search')}<input class="input" id="sq" placeholder="Rechercher partout : projet, client, note, pièce, référence…" value="${esc(searchQ)}" autofocus></div>
     ${q.length < 2 ? '<p class="muted small">Tapez au moins deux lettres.</p>' : !res.length ? '<p class="muted">Aucun résultat.</p>'
@@ -917,6 +923,7 @@ function openDrawer() {
       <p class="dr-sec">Contenus</p>
       ${link('#/notes', 'note', 'Mes notes')}
       ${link('#/listes', 'list', 'Mes listes')}
+      ${link('#/plans', 'plan', 'Mes plans')}
       ${link('#/photos', 'photo', 'Mes photos')}
       ${link('#/inbox', 'inbox', 'À classer', inbox)}
       ${link('#/recherche', 'search', 'Recherche')}

@@ -891,3 +891,23 @@ body.sketch-on #main { padding: 0 !important; }
 .photo-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .create-grid { grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 520px) { .create-grid { grid-template-columns: repeat(3, 1fr); } }
+/* ===== plans ===== */
+.plgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (min-width: 760px) { .plgrid { grid-template-columns: repeat(4, 1fr); } }
+.plcard { display: flex; flex-direction: column; background: var(--surface); border: 1.5px solid var(--ink); }
+.plcard-img { position: relative; aspect-ratio: 4 / 3; display: grid; place-items: center; color: var(--faint); background: #fff center / contain no-repeat; border-bottom: 1.5px solid var(--ink); }
+.plcard-img .ic { width: 34px; height: 34px; }
+.pdf-tag { position: absolute; right: 6px; top: 6px; font-style: normal; background: var(--red); color: #fff; font: 700 10px var(--head); letter-spacing: .08em; padding: 2px 6px; }
+.plcard-b { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
+.plcard-b b { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; }
+.plcard-b small { color: var(--muted); font-size: 12px; }
+.plan-page .place-btn { padding-left: 0; }
+.plview { background: #fff; border: 1.5px solid var(--ink); min-height: 280px; max-height: 70vh; display: flex; flex-direction: column; }
+.plscroll { overflow: auto; flex: 1; -webkit-overflow-scrolling: touch; }
+.plscroll img, .plscroll canvas { display: block; max-width: none; }
+.plscroll img { width: 100%; }
+.plpages { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 6px; border-top: 1px solid var(--line); background: var(--surface); }
+.plbar { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.plzoom { min-width: 54px; text-align: center; font: 600 13px var(--head); color: var(--muted); }
+.vthumb { width: 46px; height: 46px; flex: none; border: 1px solid var(--line-2); background: #fff center / contain no-repeat; }
+.vcur { font-style: normal; font: 700 10px var(--head); letter-spacing: .08em; text-transform: uppercase; color: #fff; background: #2f7d4a; padding: 2px 6px; margin-left: 6px; vertical-align: 2px; }
