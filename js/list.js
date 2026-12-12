@@ -178,7 +178,9 @@ function entryHtml(type, e, bs) {
   const done = entryDone(type, e);
   const details = [e.dims, e.material, e.ref, e.supplier].filter(Boolean).map(esc).join(' · ');
   const notes = e.notes ? `<small class="e-notes">${esc(e.notes)}</small>` : '';
-  const thumb = e.photo ? `<span class="e-thumb" data-img="${esc(e.photo)}"></span>` : '';
+  const toolPhoto = e.toolId ? store.get(e.toolId)?.data?.photo : null;
+  const pic = e.photo || toolPhoto;
+  const thumb = pic ? `<span class="e-thumb" data-img="${esc(pic)}"></span>` : '';
   let counter = '';
   if (type === 'fabrication') {
     counter = `<div class="counter"><button class="cbtn" data-dec aria-label="Moins">${icon('minus')}</button><span class="cval"><b>${+e.made || 0}</b>/${+e.total || 0}</span><button class="cbtn plus" data-inc aria-label="Plus">${icon('plus')}</button></div>`;

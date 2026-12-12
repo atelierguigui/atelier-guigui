@@ -739,3 +739,14 @@ body { background-color: var(--bg); background-image: linear-gradient(var(--grid
 .pctseg { display: grid !important; grid-template-columns: repeat(5, 1fr); width: 100%; }
 .pctseg button { padding: 0; justify-content: center; font-size: 14px; }
 .entry.section .check.block + h3::before { content: none; }
+/* photos des outils */
+.trow { flex-direction: row !important; align-items: center !important; gap: 12px; }
+.trow-t { display: flex; flex-direction: column; min-width: 0; }
+.tthumb { width: 52px; height: 52px; flex: none; display: grid; place-items: center; border: 1.5px solid var(--ink); background: var(--surface-2) center / cover no-repeat; color: var(--faint); }
+.tthumb .ic { width: 22px; height: 22px; }
+.tthumb.has-img .ic { display: none; }
+.tthumb.small { width: 38px; height: 38px; }
+.tool-pic { aspect-ratio: 4 / 3; }
+.tp-tool { padding-left: 46px !important; }
+.trow { width: 100%; justify-content: flex-start !important; text-align: left; }
+.tcat-head .n { order: 0; }
