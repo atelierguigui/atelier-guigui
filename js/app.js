@@ -450,7 +450,7 @@ function viewDashboard() {
   const today = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   main().innerHTML = `<div class="page dash">
-    <div class="dash-head"><button class="dash-menu" id="open-drawer" aria-label="Ouvrir le menu"><span class="burger">${icon('menu')}</span><h1 class="dash-title">Atelier<br><em>Guigui</em></h1></button><div class="dash-side">
+    <div class="dash-head"><button class="dash-menu" id="open-drawer" aria-label="Ouvrir le menu"><h1 class="dash-title">Atelier<br><em>Guigui</em></h1></button><div class="dash-side">
       <div class="dash-tools"><span class="sync" id="sync" title=""></span><a class="mini-btn" href="#/recherche" aria-label="Rechercher">${icon('search')}</a><a class="mini-btn" href="#/reglages" aria-label="Réglages">${icon('settings')}</a></div>
       <span class="ref">${esc(new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('/', '.'))}</span></div></div>
     <div class="rule"></div>
