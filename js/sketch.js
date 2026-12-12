@@ -1,7 +1,7 @@
 // Croquis à main levée : page vierge ou quadrillée, stylet ou doigt,
 // lignes redressées automatiquement (comme un plan), cotes, texte, gomme.
 import { store, imageUrl } from './store.js';
-import { esc, icon, $, $$, toast, promptBox, menu, confirmBox, debounce } from './ui.js';
+import { esc, icon, $, $$, toast, promptBox, menu, confirmBox, debounce, sheet } from './ui.js';
 import { itemTitle, pathOf, routeOf, placeLabel, pickDestination } from './model.js';
 
 const COLORS = ['#171717', '#DB011C', '#1f5fbf'];
@@ -31,35 +31,76 @@ function snapAngle(a, b) {
   if (Math.abs(snapped - ang) < (8 * Math.PI) / 180) return [a[0] + Math.cos(snapped) * len, a[1] + Math.sin(snapped) * len];
   return b;
 }
-// Transforme un trait à main levée en segments droits s'il ressemble à une ligne, un L, un rectangle…
-export function straighten(pts, scale = 1) {
+function rdpIdx(pts, eps, lo = 0, hi = pts.length - 1, out = new Set([0, pts.length - 1])) {
+  let max = 0, idx = -1;
+  for (let i = lo + 1; i < hi; i++) { const d = segDist(pts[i], pts[lo], pts[hi]); if (d > max) { max = d; idx = i; } }
+  if (idx > 0 && max > eps) { out.add(idx); rdpIdx(pts, eps, lo, idx, out); rdpIdx(pts, eps, idx, hi, out); }
+  return [...out].sort((x, y) => x - y);
+}
+const SNAP = (14 * Math.PI) / 180; // tolérance pour caler à 0°, 45°, 90°
+function fitLine(seg) {
+  // droite qui passe au mieux par les points du côté (direction des extrémités, calée si proche d'un axe)
+  const a = seg[0], b = seg[seg.length - 1];
+  let ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const step = Math.PI / 4, sn = Math.round(ang / step) * step;
+  const snapped = Math.abs(sn - ang) < SNAP;
+  if (snapped) ang = sn;
+  const cx = seg.reduce((n, p) => n + p[0], 0) / seg.length, cy = seg.reduce((n, p) => n + p[1], 0) / seg.length;
+  return { p: [cx, cy], d: [Math.cos(ang), Math.sin(ang)], snapped };
+}
+function project(L, q) { const t = (q[0] - L.p[0]) * L.d[0] + (q[1] - L.p[1]) * L.d[1]; return [L.p[0] + t * L.d[0], L.p[1] + t * L.d[1]]; }
+function intersect(A, B) {
+  const den = A.d[0] * B.d[1] - A.d[1] * B.d[0];
+  if (Math.abs(den) < 0.08) return null; // presque parallèles
+  const t = ((B.p[0] - A.p[0]) * B.d[1] - (B.p[1] - A.p[1]) * B.d[0]) / den;
+  return [A.p[0] + t * A.d[0], A.p[1] + t * A.d[1]];
+}
+// Transforme un trait à main levée en côtés bien droits qui se rejoignent en vrais angles
+// (ligne, L, U, rectangle… tracés d'un seul geste). Les courbes restent libres.
+export function straighten(pts, scale = 1, anchors = []) {
   if (pts.length < 4) return null;
   let total = 0; for (let i = 1; i < pts.length; i++) total += dist(pts[i - 1], pts[i]);
   if (total < 18 / scale) return null;
-  const eps = Math.max(6, total * 0.035) / scale;
-  const simple = rdp(pts, eps);
-  if (simple.length > 7) return null; // vrai dessin libre : on ne touche pas
-  // chaque segment doit rester proche du tracé d'origine
-  for (let i = 1; i < simple.length; i++) if (dist(simple[i - 1], simple[i]) < 12 / scale) return null;
-  const out = [simple[0]];
-  for (let i = 1; i < simple.length; i++) {
-    const sn = snapAngle(out[i - 1], simple[i]);
-    // forme à plusieurs côtés : chaque côté doit être droit, vertical ou à 45° (sinon c'est une courbe libre)
-    if (simple.length > 2 && sn === simple[i]) return null;
-    out.push(sn);
+  const eps = Math.max(7, total * 0.04) / scale;
+  const idx = rdpIdx(pts, eps);
+  const nSeg = idx.length - 1;
+  if (nSeg > 8) return null;
+  const lines = [];
+  for (let i = 0; i < nSeg; i++) {
+    const seg = pts.slice(idx[i], idx[i + 1] + 1);
+    if (dist(seg[0], seg[seg.length - 1]) < 10 / scale) return null;
+    lines.push(fitLine(seg));
   }
-  // forme fermée : on recolle le dernier point sur le premier
-  if (out.length > 3 && dist(out[out.length - 1], out[0]) < Math.max(25, total * 0.08) / scale) {
-    out[out.length - 1] = out[0].slice();
-    // rectangle presque parfait : on égalise les côtés opposés
-    if (out.length === 5) {
-      const xs = out.map((p) => p[0]), ys = out.map((p) => p[1]);
-      const axis = out.slice(1).every((p, i) => Math.abs(p[0] - out[i][0]) < 1 || Math.abs(p[1] - out[i][1]) < 1);
-      if (axis) {
-        const [x0, x1] = [Math.min(...xs), Math.max(...xs)], [y0, y1] = [Math.min(...ys), Math.max(...ys)];
-        return [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
-      }
-    }
+  // courbe ou forme ? un vrai coin tourne franchement juste à cet endroit,
+  // une courbe tourne petit à petit (direction mesurée de près, ~16 px de part et d'autre)
+  const near = 20 / scale;
+  const at = (i, dir) => { let j = i; while (j + dir >= 0 && j + dir < pts.length && dist(pts[j], pts[i]) < near) j += dir; return pts[j]; };
+  for (let i = 1; i < nSeg; i++) {
+    const c = pts[idx[i]], a = at(idx[i], -1), b = at(idx[i], 1);
+    const a1 = Math.atan2(c[1] - a[1], c[0] - a[0]), a2 = Math.atan2(b[1] - c[1], b[0] - c[0]);
+    let t = Math.abs(a2 - a1); if (t > Math.PI) t = 2 * Math.PI - t;
+    if (t < (40 * Math.PI) / 180) return null;
+  }
+  // sommets = croisements des côtés consécutifs → angles nets
+  const out = [project(lines[0], pts[0])];
+  for (let i = 1; i < nSeg; i++) out.push(intersect(lines[i - 1], lines[i]) || project(lines[i], pts[idx[i]]));
+  out.push(project(lines[nSeg - 1], pts[pts.length - 1]));
+  // forme fermée (rectangle…) : le dernier côté rejoint le premier en un vrai coin
+  const closeTol = Math.max(30, total * 0.1) / scale;
+  if (nSeg >= 3 && dist(pts[0], pts[pts.length - 1]) < closeTol) {
+    const c = intersect(lines[nSeg - 1], lines[0]);
+    if (c) { out[0] = c; out[out.length - 1] = c.slice(); }
+    else out[out.length - 1] = out[0].slice();
+  }
+  // accroche aux traits existants : les lignes se touchent
+  const r = 22 / scale;
+  const snapTo = (q) => { let best = null, bd = r; for (const a of anchors) { const d = dist(a, q); if (d < bd) { bd = d; best = a; } } return best ? best.slice() : q; };
+  if (dist(out[0], out[out.length - 1]) > 1e-6) { out[0] = snapTo(out[0]); out[out.length - 1] = snapTo(out[out.length - 1]); }
+  else {
+    // forme fermée : on la fait glisser pour que son coin le plus proche touche le trait voisin
+    let best = null, bd = r;
+    for (const q of out) for (const a of anchors) { const dd = dist(a, q); if (dd < bd) { bd = dd; best = [a[0] - q[0], a[1] - q[1]]; } }
+    if (best) out.forEach((q) => { q[0] += best[0]; q[1] += best[1]; });
   }
   return out;
 }
@@ -257,14 +298,25 @@ export function renderSketch(root, id, ctx) {
     if (s.t === 'dim') {
       if (dist(s.p[0], s.p[1]) < 10 / view.s) { draw(); return; }
       draw();
-      const v = await promptBox('Mesure de la cote', { placeholder: 'Ex. 2340', ok: 'Ajouter' });
-      if (v) commit(() => d.strokes.push({ ...s, label: /^\d+([.,]\d+)?$/.test(v.trim()) ? v.trim() + ' mm' : v.trim() }));
+      const r = await askDim(d.unit || defaultUnit());
+      if (r) {
+        d.unit = r.unit; try { localStorage.setItem('dimUnit', r.unit); } catch {}
+        commit(() => d.strokes.push({ ...s, label: /^\d+([.,]\d+)?$/.test(r.v) ? `${r.v} ${r.unit}` : r.v }));
+      }
       else draw();
       return;
     }
     if (smart) {
-      const st = straighten(s.p, view.s);
-      if (st) { commit(() => d.strokes.push({ t: 'line', c: s.c, w: s.w, p: d.bg === 'grid' ? st.map(snapGrid) : st })); hint(st.length > 2 ? 'Angles redressés' : 'Ligne redressée'); return; }
+      const anchors = d.strokes.filter((x) => x.t === 'line').flatMap((x) => x.p);
+      const st = straighten(s.p, view.s, anchors);
+      if (st) {
+        // calage sur les carreaux, sauf pour les points accrochés à un trait existant
+        const fixed = new Set(anchors.map((a) => a.join(',')));
+        const pts = d.bg === 'grid' && !d.photo ? st.map((q) => (fixed.has(q.join(',')) ? q : snapGrid(q))) : st;
+        commit(() => d.strokes.push({ t: 'line', c: s.c, w: s.w, p: pts }));
+        hint(st.length > 3 && dist(st[0], st[st.length - 1]) < 1 ? 'Forme fermée redressée' : st.length > 2 ? 'Angles redressés' : 'Ligne redressée');
+        return;
+      }
     }
     commit(() => d.strokes.push(s));
   };
@@ -350,4 +402,34 @@ export function renderSketch(root, id, ctx) {
     const cur = store.get(id);
     if (cur && !cur.deleted_at && !(cur.data.strokes || []).length && !cur.data.title && !cur.data.photo) store.remove(id); // croquis vide abandonné
   };
+}
+
+/* ---------- Saisie d'une cote avec choix de l'unité ---------- */
+const UNITS = [['mm', 'Millimètres', 'Ex. 2340'], ['cm', 'Centimètres', 'Ex. 234'], ['m', 'Mètres', 'Ex. 2,34']];
+function defaultUnit() { try { return localStorage.getItem('dimUnit') || 'mm'; } catch { return 'mm'; } }
+function askDim(unit) {
+  return new Promise((resolve) => {
+    let done = false;
+    const s = sheet({
+      title: 'Mesure de la cote',
+      body: `<div class="unit-seg" role="group" aria-label="Unité">${UNITS.map(([u, l]) => `<button type="button" data-u="${u}" class="${u === unit ? 'on' : ''}" aria-label="${l}">${u}</button>`).join('')}</div>
+        <div class="unit-in"><input class="input" data-in inputmode="decimal" autocomplete="off" placeholder="${UNITS.find((x) => x[0] === unit)[2]}"><b data-ul>${unit}</b></div>
+        <p class="hint">L'unité choisie est gardée pour les cotes suivantes. Vous pouvez aussi écrire un texte libre (ex. « hauteur sous plafond »).</p>`,
+      actions: '<button class="btn ghost" data-close>Annuler</button><button class="btn primary" data-ok>Ajouter</button>',
+      onOpen: (el, api) => {
+        const inp = el.querySelector('[data-in]');
+        setTimeout(() => inp.focus(), 60);
+        el.querySelectorAll('[data-u]').forEach((b) => (b.onclick = () => {
+          unit = b.dataset.u;
+          el.querySelectorAll('[data-u]').forEach((x) => x.classList.toggle('on', x === b));
+          el.querySelector('[data-ul]').textContent = unit;
+          inp.placeholder = UNITS.find((x) => x[0] === unit)[2]; inp.focus();
+        }));
+        const go = () => { const v = inp.value.trim(); if (!v) return inp.focus(); done = true; resolve({ v, unit }); api.close(); };
+        el.querySelector('[data-ok]').onclick = go;
+        inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+      },
+    });
+    s.onClose = () => { if (!done) resolve(null); };
+  });
 }

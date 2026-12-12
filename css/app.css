@@ -911,3 +911,11 @@ body.sketch-on #main { padding: 0 !important; }
 .plzoom { min-width: 54px; text-align: center; font: 600 13px var(--head); color: var(--muted); }
 .vthumb { width: 46px; height: 46px; flex: none; border: 1px solid var(--line-2); background: #fff center / contain no-repeat; }
 .vcur { font-style: normal; font: 700 10px var(--head); letter-spacing: .08em; text-transform: uppercase; color: #fff; background: #2f7d4a; padding: 2px 6px; margin-left: 6px; vertical-align: 2px; }
+/* unité des cotes */
+.unit-seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1.5px solid var(--ink); margin-bottom: 12px; }
+.unit-seg button { padding: 10px 0; font: 700 16px var(--head); letter-spacing: .04em; background: var(--surface); color: var(--ink); border: 0; border-left: 1.5px solid var(--ink); }
+.unit-seg button:first-child { border-left: 0; }
+.unit-seg button.on { background: var(--ink); color: #fff; }
+.unit-in { position: relative; }
+.unit-in .input { padding-right: 48px; font-size: 18px; }
+.unit-in b { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font: 700 15px var(--head); color: var(--muted); }
