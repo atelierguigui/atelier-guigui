@@ -10,6 +10,7 @@ import { renderList } from './list.js';
 import { renderNote } from './note.js';
 import { renderSketch } from './sketch.js';
 import { viewPlans, renderPlan, addPlans } from './plans.js';
+import { viewReceipts, renderReceipt, addReceipt, projectReceipts, euro } from './receipts.js';
 import { VERSION } from './config.js';
 import { seedTemplates, seedTools } from './seed.js';
 import { viewTools, viewProjectTools, projectToolsStat } from './tools.js';
@@ -180,6 +181,8 @@ const ROUTES = [
   [/^#\/n\/([\w-]+)$/, (id) => renderNote(main(), id, ctx)],
   [/^#\/s\/([\w-]+)$/, (id) => renderSketch(main(), id, ctx)],
   [/^#\/plans$/, () => viewPlans(main())],
+  [/^#\/justificatifs(?:\?(.*))?$/, (q) => viewReceipts(main(), q || '')],
+  [/^#\/ticket\/([\w-]+)$/, (id) => renderReceipt(main(), id)],
   [/^#\/plan\/([\w-]+)$/, (id) => renderPlan(main(), id, ctx)],
   [/^#\/photo\/([\w-]+)$/, viewPhoto],
   [/^#\/notes$/, viewNotes],
@@ -267,6 +270,7 @@ function quickCreate(place = currentPlace()) {
     { k: 'sketch', icon: 'pencil', label: 'Croquis', hint: 'Dessiner un plan à la main' },
     { k: 'releve', icon: 'ruler', label: 'Relevé', hint: 'Photo + cotes dessinées dessus' },
     { k: 'plan', icon: 'plan', label: 'Plan', hint: 'PDF ou photo d\'un plan' },
+    { k: 'ticket', icon: 'receipt', label: 'Ticket', hint: 'Ticket de caisse, facture' },
     { k: 'photo', icon: 'camera', label: 'Photo', hint: 'Prendre ou importer' },
     { k: 'list', icon: 'list', label: 'Liste', hint: 'À cocher, matériel, pièces' },
     place ? { k: 'folder', icon: 'folder', label: 'Dossier', hint: 'Pour organiser le projet' }
@@ -291,6 +295,8 @@ export async function createKind(kind, place) {
   if (kind === 'note') {
     const it = await store.create('note', { ...target, data: { title: '', body: '', inbox, ...sec } });
     location.hash = '#/n/' + it.id;
+  } else if (kind === 'ticket') {
+    await addReceipt(target);
   } else if (kind === 'plan') {
     await addPlans(target, inbox);
   } else if (kind === 'releve') {
@@ -627,6 +633,7 @@ function viewProject(id) {
     <p class="muted small tab-hint">${esc(cur.hint)}</p>
     ${tab === 'infos' ? infos : ''}
     ${tab === 'fabrication' && !d.isTemplate ? (() => { const ts = projectToolsStat(p); return `<a class="buy-banner pm-banner" href="#/pm/${id}">${icon('tool')}<span><b>Matériel du chantier</b><small>${ts.need ? `${ts.need} outil${ts.need > 1 ? 's' : ''} choisi${ts.need > 1 ? 's' : ''} · ${ts.packed} chargé${ts.packed > 1 ? 's' : ''}${ts.need - ts.packed ? ` · il en manque ${ts.need - ts.packed}` : ' · tout est chargé'}` : 'Choisir dans « Mon matériel » ce qu\'il faut pour ce chantier'}</small>${ts.need ? `<div class="space-bar">${bar(Math.round((ts.packed / ts.need) * 100))}</div>` : ''}</span>${icon('chevron')}</a>`; })() : ''}
+    ${tab === 'admin' && !d.isTemplate ? (() => { const rc = projectReceipts(id); return `<div class="buy-banner pm-banner rc-banner"><a class="grow rc-bl" href="#/justificatifs?p=${id}">${icon('receipt')}<span><b>Justificatifs · ${euro(rc.total)}</b><small>${rc.n ? `${rc.n} justificatif${rc.n > 1 ? "s" : ""} · détail et export` : 'Aucun ticket pour ce projet'}</small></span></a><button class="btn small primary" id="p-ticket">${icon('plus')}<span>Ticket</span></button></div>`; })() : ''}
     ${tab === 'notes' ? notesBlock(id) : `<section class="block">${contentsBlock(null, id, tab, tab === 'infos' ? 'Documents' : cur.label)}</section>`}
   </div>`;
   ['#p-newnote', '#p-newnote2'].forEach((sel) => $(sel)?.addEventListener('click', () => createKind('note', { project_id: id, parent_id: null })));
@@ -634,6 +641,7 @@ function viewProject(id) {
   seenSet(id + ':' + tab);
   $$('[data-tab]').forEach((b) => b.onclick = () => { projTab.set(id, b.dataset.tab); route(true); });
   $('#p-edit2')?.addEventListener('click', () => projectForm(p));
+  $('#p-ticket')?.addEventListener('click', () => addReceipt({ project_id: id, parent_id: null }));
   $('#p-edit').onclick = () => projectForm(p);
   if ($('#p-status')) $('#p-status').onclick = async () => {
     const v = await menu('Statut du projet', STATUS.map((s) => ({ label: s.label, icon: s.v === d.status ? 'check' : 'projects', value: s.v })));
@@ -843,7 +851,7 @@ function viewSearch() {
       return hay.includes(q);
     }).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 80);
   }
-  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['sketch', 'Croquis'], ['plan', 'Plans'], ['tool', 'Mon matériel'], ['material', 'Matériaux'], ['homejob', 'Notre maison']];
+  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['sketch', 'Croquis'], ['plan', 'Plans'], ['receipt', 'Justificatifs'], ['tool', 'Mon matériel'], ['material', 'Matériaux'], ['homejob', 'Notre maison']];
   main().innerHTML = `<div class="page">
     <div class="searchbox big">${icon('search')}<input class="input" id="sq" placeholder="Rechercher partout : projet, client, note, pièce, référence…" value="${esc(searchQ)}" autofocus></div>
     ${q.length < 2 ? '<p class="muted small">Tapez au moins deux lettres.</p>' : !res.length ? '<p class="muted">Aucun résultat.</p>'
@@ -924,6 +932,7 @@ function openDrawer() {
       ${link('#/notes', 'note', 'Mes notes')}
       ${link('#/listes', 'list', 'Mes listes')}
       ${link('#/plans', 'plan', 'Mes plans')}
+      ${link('#/justificatifs', 'receipt', 'Justificatifs')}
       ${link('#/photos', 'photo', 'Mes photos')}
       ${link('#/inbox', 'inbox', 'À classer', inbox)}
       ${link('#/recherche', 'search', 'Recherche')}

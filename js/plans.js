@@ -27,9 +27,9 @@ async function renderPage(doc, n, width) {
   await page.render({ canvasContext: ctx, viewport: vp }).promise;
   return c;
 }
-const isPdf = (v) => v?.type === 'application/pdf' || /\.pdf$/i.test(v?.name || '');
+export const isPdf = (v) => v?.type === 'application/pdf' || /\.pdf$/i.test(v?.name || '');
 
-async function thumbFor(file) {
+export async function thumbFor(file) {
   try {
     if (file.type === 'application/pdf') {
       const doc = await openPdf(file); const c = await renderPage(doc, 1, 480);
