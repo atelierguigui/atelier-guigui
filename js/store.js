@@ -174,6 +174,10 @@ export const store = {
     });
     return out.sort((a, b) => b.deleted_at.localeCompare(a.deleted_at));
   },
+  async dropRow(id) {
+    if (!DEMO) { const { error } = await sb.from('items').delete().eq('id', id); if (error) { await this.remove(id); return; } }
+    items.delete(id); await idb.del('items', id); notify();
+  },
   async purge(id) {
     const all = [items.get(id), ...this.descendantsAll(id)].filter(Boolean);
     if (!DEMO) {

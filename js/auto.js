@@ -27,6 +27,10 @@ export function shoppingItems() {
       out.push({ list: job, entry: { ...e, need: e.qty || 0, have: 0 }, section: '', category: 'Finitions de la maison', missing: +e.qty || null, project: null, home: true });
     });
   });
+  // matériaux marqués « À acheter »
+  store.list((m) => m.kind === 'material' && m.data.status === 'acheter').forEach((m) => {
+    out.push({ list: m, entry: { id: m.id, text: m.data.name, supplier: m.data.supplier || '', price: m.data.price || '', qty: m.data.qty || '', need: 0, have: 0 }, section: '', category: m.data.category || 'Matériaux', missing: null, project: null, mat: true });
+  });
   // machines et outils prévus dans « Mon matériel › À acheter »
   store.list((t) => t.kind === 'tool' && t.data.wish).forEach((t) => {
     out.push({ list: t, entry: { id: t.id, text: t.data.name, supplier: t.data.shop || '', price: t.data.price || '', brand: t.data.brand || '', need: 0, have: 0 }, section: '', category: t.data.category || 'Outillage', missing: null, project: null, tool: true });
@@ -36,6 +40,7 @@ export function shoppingItems() {
 export async function updateEntry(listId, entryId, patch) {
   const list = store.get(listId);
   if (!list) return;
+  if (list.kind === 'material') { await store.update(listId, {}, { status: patch.done ? 'dispo' : 'acheter' }); return; }
   if (list.kind === 'tool') {
     await store.update(listId, {}, patch.done ? { wish: false, boughtAt: new Date().toISOString(), boughtOn: list.data.boughtOn || new Date().toISOString().slice(0, 10) } : { wish: true });
     return;

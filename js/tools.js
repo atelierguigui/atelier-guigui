@@ -2,6 +2,7 @@
 import { store, saveImage, imageUrl } from './store.js';
 import { esc, icon, $, $$, sheet, menu, promptBox, confirmBox, toast, pickFiles } from './ui.js';
 import { hydrateImages, bar } from './model.js';
+import { renderMaterials, materialForm, materials } from './materials.js';
 
 const thumb = (t, cls = 'tthumb') => `<span class="${cls}" ${t.data.photo ? `data-img="${esc(t.data.photo)}"` : ''}>${t.data.photo ? '' : icon('tool')}</span>`;
 
@@ -32,7 +33,8 @@ const byCat = (wish = false) => {
 /* ---------- Écran « Mon matériel » ---------- */
 let q = '';
 let tmode = 'own';
-export function viewTools(root) {
+export function viewTools(root, forced) {
+  if (forced) tmode = forced;
   const wish = tmode === 'wish';
   const groups = byCat(wish);
   const nOwn = tools().filter((t) => !isWish(t)).length, nWish = tools().filter(isWish).length;
@@ -41,10 +43,11 @@ export function viewTools(root) {
   const ql = q.trim().toLowerCase();
   root.innerHTML = `<div class="page narrow">
     <div class="page-head"><h1 class="h1">Mon matériel</h1><button class="btn primary" id="t-add">${icon('plus')}<span>Ajouter</span></button></div>
-    <div class="seg pm-seg"><button data-tm="own" class="${!wish ? 'on' : ''}">Mon matériel <small>${nOwn}</small></button><button data-tm="wish" class="${wish ? 'on' : ''}">À acheter <small>${nWish}</small></button></div>
-    <p class="muted small">${wish ? `Le matériel à acheter prochainement, rangé par catégorie.${budget ? ` Budget estimé : <b>${budget.toLocaleString('fr-FR')} €</b>.` : ''} Une fois acheté, il passe dans « Mon matériel ».` : 'Tout l\'outillage de l\'atelier, rangé par catégorie. Dans chaque projet (onglet Fabrication › Matériel du chantier), cette liste arrive telle quelle : il suffit de cocher ce qu\'il faut.'}</p>
-    <div class="toolbar"><div class="searchbox">${icon('search')}<input class="input" id="t-q" placeholder="Rechercher…" value="${esc(q)}"></div></div>
-    ${total ? [...groups].map(([cat, arr]) => {
+    <div class="seg pm-seg tm3"><button data-tm="own" class="${tmode === 'own' ? 'on' : ''}">Outils <small>${nOwn}</small></button><button data-tm="wish" class="${wish ? 'on' : ''}">À acheter <small>${nWish}</small></button><button data-tm="mat" class="${tmode === 'mat' ? 'on' : ''}">Matériaux <small>${materials().length}</small></button></div>
+    ${tmode === 'mat' ? '<div id="mat-box"></div>' : ''}
+    ${tmode === 'mat' ? '' : `<p class="muted small">${wish ? `Le matériel à acheter prochainement, rangé par catégorie.${budget ? ` Budget estimé : <b>${budget.toLocaleString('fr-FR')} €</b>.` : ''} Une fois acheté, il passe dans « Mon matériel ».` : 'Tout l\'outillage de l\'atelier, rangé par catégorie. Dans chaque projet (onglet Fabrication › Matériel du chantier), cette liste arrive telle quelle : il suffit de cocher ce qu\'il faut.'}</p>
+    <div class="toolbar"><div class="searchbox">${icon('search')}<input class="input" id="t-q" placeholder="Rechercher…" value="${esc(q)}"></div></div>`}
+    ${tmode === 'mat' ? '' : total ? [...groups].map(([cat, arr]) => {
       const list = ql ? arr.filter((t) => (t.data.name + ' ' + (t.data.notes || '')).toLowerCase().includes(ql)) : arr;
       if (ql && !list.length) return '';
       return `<section class="tcat">
@@ -61,7 +64,8 @@ export function viewTools(root) {
     }).join('') : `<div class="empty-card"><p>${wish ? 'Rien à acheter pour l\'instant.' : 'Aucun outil pour l\'instant.'}</p><button class="btn primary" id="t-add2">${icon('plus')}<span>${wish ? 'Ajouter un achat prévu' : 'Ajouter un outil'}</span></button></div>`}
   </div>`;
   hydrateImages(root);
-  $('#t-add').onclick = () => toolForm(null, null, wish);
+  if (tmode === 'mat') renderMaterials($('#mat-box'), () => viewTools(root));
+  $('#t-add').onclick = () => (tmode === 'mat' ? materialForm() : toolForm(null, null, wish));
   $('#t-add2')?.addEventListener('click', () => toolForm(null, null, wish));
   $$('[data-tm]').forEach((b) => b.onclick = () => { tmode = b.dataset.tm; viewTools(root); });
   $$('[data-addcat]').forEach((b) => b.onclick = () => toolForm(null, b.dataset.addcat, wish));
@@ -73,7 +77,7 @@ export function viewTools(root) {
     toast(`« ${t.data.name} » est dans votre matériel. Pensez à joindre la facture.`, { action: 'Facture', ms: 7000, onAction: () => toolForm(store.get(t.id)) });
   });
   const inp = $('#t-q');
-  inp.oninput = () => { q = inp.value; viewTools(root); const i = $('#t-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
+  if (inp) inp.oninput = () => { q = inp.value; viewTools(root); const i = $('#t-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
 }
 
 function catOptions(current) {
@@ -81,8 +85,8 @@ function catOptions(current) {
   return cats.map((c) => `<option ${c === current ? 'selected' : ''}>${esc(c)}</option>`).join('') + '<option value="__new">+ Nouvelle catégorie…</option>';
 }
 
-export function toolForm(tool, presetCat, presetWish = false) {
-  const d = tool?.data || { name: '', category: presetCat || categories()[0] || DEFAULT_CATS[0], notes: '', wish: presetWish };
+export function toolForm(tool, presetCat, presetWish = false, { prefill = {}, onSave } = {}) {
+  const d = tool?.data || { name: '', category: presetCat || categories()[0] || DEFAULT_CATS[0], notes: '', wish: presetWish, ...prefill };
   let photo = d.photo || null;
   sheet({
     title: tool ? (d.wish ? 'Achat prévu' : 'Modifier l\'outil') : (d.wish ? 'Achat prévu' : 'Nouvel outil'),
@@ -170,7 +174,7 @@ export function toolForm(tool, presetCat, presetWish = false) {
           const box = el.querySelector('#tf-ph'); box.classList.add('empty'); box.classList.remove('has-img'); box.style.backgroundImage = ''; delete box.dataset.img; box.querySelector('span').textContent = 'Prendre l\'outil en photo';
           name.focus(); toast(`« ${n} » ajouté`);
         }
-        else api.close();
+        else { api.close(); onSave?.(); }
       };
       el.querySelector('#tf-ok').onclick = () => save(false);
       name.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(!tool); } };

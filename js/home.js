@@ -79,8 +79,8 @@ function roomOptions(cur) {
   return `<option value="">Pièce…</option>` + all.map((r) => `<option ${r === cur ? 'selected' : ''}>${esc(r)}</option>`).join('') + '<option value="__new">+ Autre pièce…</option>';
 }
 
-function jobForm(job) {
-  const d = job?.data || { title: '', room: room || '', notes: '', photo: null, done: false };
+export function jobForm(job, { prefill = {}, onSave } = {}) {
+  const d = job?.data || { title: '', room: room || '', notes: '', photo: null, done: false, ...prefill };
   let photo = d.photo || null, after = d.after || null;
   let steps = (d.steps || []).map((x) => ({ ...x }));
   let buy = (d.buy || []).map((x) => ({ ...x }));
@@ -156,6 +156,7 @@ function jobForm(job) {
           done: allDone ? true : (steps.length || progress < 100 ? false : d.done), doneAt: allDone ? (d.doneAt || new Date().toISOString()) : null };
         if (finished) toast('Terminé ! Bravo.');
         if (job) await store.setData(job.id, data); else await store.create('homejob', { data });
+        onSave?.();
         api.close();
         const nb = buy.filter((x) => !x.done).length;
         if (!job) toast(nb ? `Finition ajoutée · ${nb} article${nb > 1 ? 's' : ''} ajouté${nb > 1 ? 's' : ''} aux Courses` : 'Finition ajoutée');

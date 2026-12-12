@@ -180,7 +180,7 @@ const ROUTES = [
   [/^#\/notes$/, viewNotes],
   [/^#\/listes$/, viewLists],
   [/^#\/achats$/, viewShopping],
-  [/^#\/materiel$/, () => viewTools(main())],
+  [/^#\/materiel(\?t=(\w+))?$/, (_, t) => viewTools(main(), t)],
   [/^#\/pm\/([\w-]+)$/, (id) => viewProjectTools(main(), id, '#/p/' + id)],
   [/^#\/maison$/, () => viewHome(main())],
   [/^#\/photos(\?.*)?$/, viewPhotos],
@@ -706,7 +706,7 @@ function viewShopping() {
   const groups = new Map();
   items.forEach((x) => {
     const key = buyGroup === 'categorie' ? x.category
-      : buyGroup === 'projet' ? (x.tool ? 'Mon matériel' : x.home ? 'Notre maison' : x.project ? itemTitle(x.project) : 'À classer')
+      : buyGroup === 'projet' ? (x.mat ? 'Matériaux' : x.tool ? 'Mon matériel' : x.home ? 'Notre maison' : x.project ? itemTitle(x.project) : 'À classer')
       : (x.entry.supplier?.trim() || 'Fournisseur non précisé');
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(x);
@@ -718,12 +718,13 @@ function viewShopping() {
     ${items.length ? [...groups].sort((a, b) => (a[0].startsWith('Fournisseur non') ? 1 : 0) - (b[0].startsWith('Fournisseur non') ? 1 : 0) || a[0].localeCompare(b[0])).map(([k, arr]) => `<h3 class="group-title">${esc(k)} <span class="n">${arr.length}</span></h3>
       <div class="entries">${arr.map((x) => `<div class="entry buy" data-l="${x.list.id}" data-e="${x.entry.id}">
         <button class="check" data-buy aria-label="Acheté">${icon('check')}</button>
-        <a class="e-main e-name" href="${x.tool ? '#/materiel' : x.home ? '#/maison' : '#/l/' + x.list.id}"><b>${esc(x.entry.text)}</b><small>${esc(
-          x.tool ? [x.entry.brand, x.entry.price ? x.entry.price + ' €' : '', buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'categorie' ? x.category : 'Mon matériel'].filter(Boolean).join(' · ')
+        <a class="e-main e-name" href="${x.mat ? '#/materiel?t=mat' : x.tool ? '#/materiel' : x.home ? '#/maison' : '#/l/' + x.list.id}"><b>${esc(x.entry.text)}</b><small>${esc(
+          x.mat ? [x.entry.qty, x.entry.price ? x.entry.price + ' €' : '', buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'categorie' ? x.category : 'Matériaux'].filter(Boolean).join(' · ')
+          : x.tool ? [x.entry.brand, x.entry.price ? x.entry.price + ' €' : '', buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'categorie' ? x.category : 'Mon matériel'].filter(Boolean).join(' · ')
           : x.home ? ['Maison : ' + (x.list.data.title || ''), x.entry.qty ? 'Qté ' + x.entry.qty : ''].filter(Boolean).join(' · ')
           : [x.missing ? `Manque ${x.missing}` : '', x.entry.dims, x.entry.ref, buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'projet' && x.project ? itemTitle(x.project) : ''].filter(Boolean).join(' · '))}</small></a>
-        ${x.tool && x.list.data.link ? `<a class="icon-btn dim" href="${esc(x.list.data.link)}" target="_blank" rel="noopener" aria-label="Voir le produit">${icon('chevron')}</a>` : ''}
-        ${x.home || x.tool ? '' : `<span class="cval"><b>${+x.entry.have || 0}</b>/${+x.entry.need || 0}</span>`}
+        ${(x.tool || x.mat) && x.list.data.link ? `<a class="icon-btn dim" href="${esc(x.list.data.link)}" target="_blank" rel="noopener" aria-label="Voir le produit">${icon('chevron')}</a>` : ''}
+        ${x.home || x.tool || x.mat ? '' : `<span class="cval"><b>${+x.entry.have || 0}</b>/${+x.entry.need || 0}</span>`}
       </div>`).join('')}</div>`).join('')
       : `<div class="empty-card done">${icon('check')}<p>Rien à acheter pour l'instant.<br>Le matériel des listes « Matériel et fournitures » apparaît ici.</p></div>`}
   </div>`;
@@ -809,12 +810,12 @@ function viewSearch() {
   if (q.length >= 2) {
     res = store.list((it) => !it.data?.template).filter((it) => {
       const d = it.data || {};
-      const hay = [itemTitle(it), d.category, d.room, d.client, d.address, d.description, d.notes, d.caption, plainText(d.body || ''),
+      const hay = [itemTitle(it), d.category, d.room, d.supplier, d.brand, d.client, d.address, d.description, d.notes, d.caption, plainText(d.body || ''),
         ...(d.entries || []).map((e) => [e.text, e.ref, e.supplier, e.notes, e.material, e.dims].join(' '))].join(' ').toLowerCase();
       return hay.includes(q);
     }).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 80);
   }
-  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['tool', 'Mon matériel'], ['homejob', 'Notre maison']];
+  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['tool', 'Mon matériel'], ['material', 'Matériaux'], ['homejob', 'Notre maison']];
   main().innerHTML = `<div class="page">
     <div class="searchbox big">${icon('search')}<input class="input" id="sq" placeholder="Rechercher partout : projet, client, note, pièce, référence…" value="${esc(searchQ)}" autofocus></div>
     ${q.length < 2 ? '<p class="muted small">Tapez au moins deux lettres.</p>' : !res.length ? '<p class="muted">Aucun résultat.</p>'
@@ -889,6 +890,7 @@ function openDrawer() {
       ${link('#/projets', 'projects', 'Mes projets')}
       ${link('#/maison', 'house', 'Notre maison')}
       ${link('#/materiel', 'tool', 'Mon matériel')}
+      ${link('#/materiel?t=mat', 'material', 'Matériaux')}
       ${link('#/achats', 'cart', 'Courses', buy)}
       <p class="dr-sec">Contenus</p>
       ${link('#/notes', 'note', 'Mes notes')}

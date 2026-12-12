@@ -1,6 +1,9 @@
 // Règles métier partagées : statuts, types de listes, progression, rangement.
 import { store, imageUrl } from './store.js';
 import { esc, icon, menu, promptBox, confirmBox, toast, sheet, fdate } from './ui.js';
+import { jobForm } from './home.js';
+import { toolForm } from './tools.js';
+import { materialForm } from './materials.js';
 
 export const STATUS = [
   { v: 'preparer', label: 'À préparer' },
@@ -51,7 +54,7 @@ export function sectionOf(it) {
   return 'infos';
 }
 
-export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo', tool: 'tool', homejob: 'house' };
+export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo', tool: 'tool', homejob: 'house', material: 'material' };
 
 export function itemTitle(it) {
   if (!it) return '';
@@ -101,6 +104,7 @@ export function pathOf(it) {
 }
 export function placeLabel(it) {
   if (it.kind === 'tool') return 'Mon matériel · ' + (it.data.category || '');
+  if (it.kind === 'material') return 'Matériaux · ' + (it.data.category || '');
   if (it.kind === 'homejob') return 'Notre maison' + (it.data.room ? ' · ' + it.data.room : '');
   if (it.data?.inbox) return 'À classer';
   const p = pathOf(it);
@@ -109,6 +113,7 @@ export function placeLabel(it) {
 }
 export function routeOf(it) {
   if (it.kind === 'tool') return '#/materiel';
+  if (it.kind === 'material') return '#/materiel?t=mat';
   if (it.kind === 'homejob') return '#/maison';
   return { project: '#/p/', folder: '#/f/', list: '#/l/', note: '#/n/', photo: '#/photo/' }[it.kind] + it.id;
 }
@@ -221,8 +226,14 @@ export function pickDestination(moving) {
   };
   const projects = store.byKind('project').filter((p) => !p.data.isTemplate && p.data.status !== 'archive')
     .sort((a, b) => (a.data.status === 'termine') - (b.data.status === 'termine') || b.updated_at.localeCompare(a.updated_at));
+  const convertible = moving && ['photo', 'note'].includes(moving.kind);
   const body = `<div class="dest-list">
     <div class="drow"><button class="dpick" data-inbox="1">${icon('inbox')}<span>À classer</span></button></div>
+    ${convertible ? `<div class="dest-sep">Espaces</div>
+      <div class="drow"><button class="dpick strong" data-special="home">${icon('house')}<span>Notre maison<small>En faire une finition à faire</small></span></button></div>
+      <div class="drow"><button class="dpick strong" data-special="tool">${icon('tool')}<span>Mon matériel<small>Un outil que j'ai</small></span></button></div>
+      <div class="drow"><button class="dpick strong" data-special="toolwish">${icon('cart')}<span>Matériel à acheter<small>Une machine à acheter plus tard</small></span></button></div>
+      <div class="drow"><button class="dpick strong" data-special="mat">${icon('material')}<span>Matériaux<small>Une idée, un matériau repéré</small></span></button></div>` : ''}
     ${projects.length ? '<div class="dest-sep">Projets</div>' : '<p class="muted small">Aucun projet pour l\'instant.</p>'}
     ${projects.map((p) => node(p, p.id, 0)).join('')}
   </div>`;
@@ -238,12 +249,26 @@ export function pickDestination(moving) {
         el.querySelectorAll('.dpick').forEach((b) => b.onclick = async () => {
           done = true; api.close();
           if (b.dataset.inbox) { await store.move(moving.id, { parent_id: null, project_id: null }); resolve(null); }
+          else if (b.dataset.special) { setTimeout(() => convertTo(moving, b.dataset.special), 230); resolve(null); }
           else resolve({ parent_id: b.dataset.p || null, project_id: b.dataset.proj || null });
         });
       },
     });
     s.onClose = () => { if (!done) resolve(null); };
   });
+}
+
+// Transforme une photo ou une note en finition, outil ou matériau (la photo est reprise telle quelle)
+function convertTo(it, target) {
+  const isPhoto = it.kind === 'photo';
+  const title = isPhoto ? (it.data.caption || '') : itemTitle(it).replace('Note sans titre', '');
+  const text = isPhoto ? '' : plainText(it.data.body || '').slice(0, 500);
+  const photo = isPhoto ? it.data.path : null;
+  const done = (label) => async () => { await store.dropRow(it.id); toast(`${isPhoto ? 'Photo rangée' : 'Note rangée'} dans « ${label} »`); };
+  if (target === 'home') jobForm(null, { prefill: { title, notes: text, photo }, onSave: done('Notre maison') });
+  if (target === 'tool') toolForm(null, null, false, { prefill: { name: title, notes: text, photo }, onSave: done('Mon matériel') });
+  if (target === 'toolwish') toolForm(null, null, true, { prefill: { name: title, notes: text, photo }, onSave: done('Matériel à acheter') });
+  if (target === 'mat') materialForm(null, { prefill: { name: title, notes: text, photo }, onSave: done('Matériaux') });
 }
 
 export async function confirmDelete(it) {
