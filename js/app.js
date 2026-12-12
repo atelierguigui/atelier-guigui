@@ -445,7 +445,8 @@ function viewDashboard() {
   const hj = jobs(); const hDone = hj.filter((j) => j.data.done).length;
   const homeStat = hj.length ? (hj.length - hDone ? `Encore ${hj.length - hDone} finition${hj.length - hDone > 1 ? 's' : ''}` : 'Tout est fini !') : 'Les finitions à faire';
   const homePct = hj.length ? Math.round((hDone / hj.length) * 100) : null;
-  const toolCount = store.byKind('tool').length;
+  const toolCount = store.list((t) => t.kind === 'tool' && !t.data.wish).length;
+  const wishCount = store.list((t) => t.kind === 'tool' && t.data.wish).length;
   const today = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   main().innerHTML = `<div class="page dash">
@@ -456,7 +457,7 @@ function viewDashboard() {
 
     <div class="spaces">
       <a class="space" href="#/maison">${icon('house')}<span><b>Notre maison</b><small>${homeStat}</small></span>${homePct !== null ? `<div class="space-bar">${bar(homePct)}</div>` : ''}</a>
-      <a class="space" href="#/materiel">${icon('tool')}<span><b>Mon matériel</b><small>${toolCount ? `${toolCount} outil${toolCount > 1 ? 's' : ''}` : 'Inventaire de l\'atelier'}</small></span></a>
+      <a class="space" href="#/materiel">${icon('tool')}<span><b>Mon matériel</b><small>${toolCount ? `${toolCount} outil${toolCount > 1 ? 's' : ''}` : 'Inventaire de l\'atelier'}${wishCount ? ` · ${wishCount} à acheter` : ''}</small></span></a>
     </div>
 
     ${al.length ? `<section class="alerts">${al.slice(0, 4).map((x) => `<a class="alert ${x.level}" href="#/p/${x.p.id}">${icon(x.level === 'idle' ? 'clock' : 'calendar')}<span><b>${esc(itemTitle(x.p))}</b><small>${esc(x.text)}</small></span>${icon('chevron')}</a>`).join('')}</section>` : ''}

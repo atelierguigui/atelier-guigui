@@ -13,22 +13,30 @@ export function categories() {
   const order = [...DEFAULT_CATS, ...JSON.parse(localStorage.getItem('toolCats') || '[]')];
   return [...new Set([...order.filter((c) => used.includes(c)), ...used.sort((a, b) => a.localeCompare(b))])];
 }
-const byCat = () => {
+export const isWish = (t) => !!t.data.wish;
+// par défaut : seulement le matériel possédé (c'est lui qui arrive dans les projets)
+const byCat = (wish = false) => {
   const m = new Map(categories().map((c) => [c, []]));
-  tools().forEach((t) => m.get(t.data.category || 'Sans catégorie')?.push(t));
+  tools().filter((t) => isWish(t) === wish).forEach((t) => m.get(t.data.category || 'Sans catégorie')?.push(t));
+  for (const [k, v] of m) if (!v.length) m.delete(k);
   return m;
 };
 
 /* ---------- Écran « Mon matériel » ---------- */
 let q = '';
+let tmode = 'own';
 export function viewTools(root) {
-  const groups = byCat();
-  const total = tools().length;
+  const wish = tmode === 'wish';
+  const groups = byCat(wish);
+  const nOwn = tools().filter((t) => !isWish(t)).length, nWish = tools().filter(isWish).length;
+  const total = wish ? nWish : nOwn;
+  const budget = tools().filter(isWish).reduce((n, t) => n + (parseFloat(String(t.data.price || '').replace(',', '.')) || 0), 0);
   const ql = q.trim().toLowerCase();
   root.innerHTML = `<div class="page narrow">
     <div class="page-head"><h1 class="h1">Mon matériel</h1><button class="btn primary" id="t-add">${icon('plus')}<span>Ajouter</span></button></div>
-    <p class="muted small">Tout l'outillage de l'atelier, rangé par catégorie. Dans chaque projet (onglet Fabrication › Matériel du chantier), cette liste arrive telle quelle : il suffit de cocher ce qu'il faut.</p>
-    <div class="toolbar"><div class="searchbox">${icon('search')}<input class="input" id="t-q" placeholder="Rechercher un outil…" value="${esc(q)}"></div></div>
+    <div class="seg pm-seg"><button data-tm="own" class="${!wish ? 'on' : ''}">Mon matériel <small>${nOwn}</small></button><button data-tm="wish" class="${wish ? 'on' : ''}">À acheter <small>${nWish}</small></button></div>
+    <p class="muted small">${wish ? `Le matériel à acheter prochainement, rangé par catégorie.${budget ? ` Budget estimé : <b>${budget.toLocaleString('fr-FR')} €</b>.` : ''} Une fois acheté, il passe dans « Mon matériel ».` : 'Tout l\'outillage de l\'atelier, rangé par catégorie. Dans chaque projet (onglet Fabrication › Matériel du chantier), cette liste arrive telle quelle : il suffit de cocher ce qu\'il faut.'}</p>
+    <div class="toolbar"><div class="searchbox">${icon('search')}<input class="input" id="t-q" placeholder="Rechercher…" value="${esc(q)}"></div></div>
     ${total ? [...groups].map(([cat, arr]) => {
       const list = ql ? arr.filter((t) => (t.data.name + ' ' + (t.data.notes || '')).toLowerCase().includes(ql)) : arr;
       if (ql && !list.length) return '';
@@ -36,16 +44,23 @@ export function viewTools(root) {
         <div class="tcat-head"><h3>${esc(cat)}</h3><span class="n">${arr.length}</span><span class="grow"></span>
           <button class="icon-btn" data-addcat="${esc(cat)}" aria-label="Ajouter dans ${esc(cat)}">${icon('plus')}</button>
           <button class="icon-btn" data-cat="${esc(cat)}" aria-label="Actions sur la catégorie">${icon('more')}</button></div>
-        <div class="tlist">${list.map((t) => `<button class="trow" data-tool="${t.id}">${thumb(t)}<span class="trow-t"><span>${esc(t.data.name)}</span>${t.data.notes ? `<small>${esc(t.data.notes)}</small>` : ''}</span></button>`).join('') || '<p class="muted small">Aucun outil.</p>'}</div>
+        <div class="tlist">${list.map((t) => `<div class="trow-wrap"><button class="trow" data-tool="${t.id}">${thumb(t)}<span class="trow-t"><span>${esc(t.data.name)}</span>${[wish && t.data.price ? t.data.price + ' €' : '', t.data.notes].filter(Boolean).length ? `<small>${esc([wish && t.data.price ? t.data.price + ' €' : '', t.data.notes].filter(Boolean).join(' · '))}</small>` : ''}</span></button>
+          ${wish ? `${t.data.link ? `<a class="icon-btn dim" href="${esc(t.data.link)}" target="_blank" rel="noopener" aria-label="Voir le produit">${icon('chevron')}</a>` : ''}<button class="btn small bought" data-bought="${t.id}">${icon('check')}<span>Acheté</span></button>` : ''}</div>`).join('')}</div>
       </section>`;
-    }).join('') : `<div class="empty-card"><p>Aucun outil pour l'instant.</p><button class="btn primary" id="t-add2">${icon('plus')}<span>Ajouter un outil</span></button></div>`}
+    }).join('') : `<div class="empty-card"><p>${wish ? 'Rien à acheter pour l\'instant.' : 'Aucun outil pour l\'instant.'}</p><button class="btn primary" id="t-add2">${icon('plus')}<span>${wish ? 'Ajouter un achat prévu' : 'Ajouter un outil'}</span></button></div>`}
   </div>`;
   hydrateImages(root);
-  $('#t-add').onclick = () => toolForm();
-  $('#t-add2')?.addEventListener('click', () => toolForm());
-  $$('[data-addcat]').forEach((b) => b.onclick = () => toolForm(null, b.dataset.addcat));
+  $('#t-add').onclick = () => toolForm(null, null, wish);
+  $('#t-add2')?.addEventListener('click', () => toolForm(null, null, wish));
+  $$('[data-tm]').forEach((b) => b.onclick = () => { tmode = b.dataset.tm; viewTools(root); });
+  $$('[data-addcat]').forEach((b) => b.onclick = () => toolForm(null, b.dataset.addcat, wish));
   $$('[data-tool]').forEach((b) => b.onclick = () => toolForm(store.get(b.dataset.tool)));
   $$('[data-cat]').forEach((b) => b.onclick = () => catActions(b.dataset.cat));
+  $$('[data-bought]').forEach((b) => b.onclick = async () => {
+    const t = store.get(b.dataset.bought);
+    await store.update(t.id, {}, { wish: false, boughtAt: new Date().toISOString() });
+    toast(`« ${t.data.name} » est dans votre matériel`, { action: 'Annuler', onAction: () => store.update(t.id, {}, { wish: true }) });
+  });
   const inp = $('#t-q');
   inp.oninput = () => { q = inp.value; viewTools(root); const i = $('#t-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
 }
@@ -55,19 +70,27 @@ function catOptions(current) {
   return cats.map((c) => `<option ${c === current ? 'selected' : ''}>${esc(c)}</option>`).join('') + '<option value="__new">+ Nouvelle catégorie…</option>';
 }
 
-export function toolForm(tool, presetCat) {
-  const d = tool?.data || { name: '', category: presetCat || categories()[0] || DEFAULT_CATS[0], notes: '' };
+export function toolForm(tool, presetCat, presetWish = false) {
+  const d = tool?.data || { name: '', category: presetCat || categories()[0] || DEFAULT_CATS[0], notes: '', wish: presetWish };
   let photo = d.photo || null;
   sheet({
-    title: tool ? 'Modifier l\'outil' : 'Nouvel outil',
+    title: tool ? (d.wish ? 'Achat prévu' : 'Modifier l\'outil') : (d.wish ? 'Achat prévu' : 'Nouvel outil'),
     body: `<div class="cover-pick tool-pic ${photo ? '' : 'empty'}" id="tf-ph" ${photo ? `data-img="${esc(photo)}"` : ''}><button type="button" class="btn ghost small" id="tf-ph-btn">${icon('camera')}<span>${photo ? 'Changer la photo' : 'Prendre l\'outil en photo'}</span></button></div>
       <label class="field"><span>Nom</span><input class="input" id="tf-name" value="${esc(d.name)}" placeholder="Ex. Visseuse Milwaukee M18"></label>
       <label class="field"><span>Catégorie</span><select class="input" id="tf-cat">${catOptions(d.category)}</select></label>
+      <div class="field"><span>Statut</span><div class="seg pm-seg tf-st"><button type="button" data-st="own" class="${!d.wish ? 'on' : ''}">Je l'ai</button><button type="button" data-st="wish" class="${d.wish ? 'on' : ''}">À acheter</button></div></div>
+      <div class="form-2 tf-wish" ${d.wish ? '' : 'hidden'}><label class="field"><span>Prix estimé (€)</span><input class="input" id="tf-price" inputmode="decimal" value="${esc(d.price || '')}"></label><label class="field"><span>Lien (facultatif)</span><input class="input" id="tf-link" type="url" value="${esc(d.link || '')}" placeholder="https://…"></label></div>
       <label class="field"><span>Notes (facultatif)</span><input class="input" id="tf-notes" value="${esc(d.notes || '')}" placeholder="Ex. 2 batteries, lame 48 dents"></label>`,
     actions: `${tool ? `<button class="icon-btn" id="tf-del" aria-label="Supprimer">${icon('trash')}</button><span class="grow"></span>` : ''}<button class="btn ghost" data-close>Annuler</button><button class="btn primary" id="tf-ok">${tool ? 'Enregistrer' : 'Ajouter'}</button>`,
     onOpen: (el, api) => {
       const name = el.querySelector('#tf-name'); setTimeout(() => !tool && !photo && name.focus(), 60);
       hydrateImages(el);
+      let wishSt = !!d.wish;
+      el.querySelectorAll('[data-st]').forEach((b) => b.onclick = () => {
+        wishSt = b.dataset.st === 'wish';
+        el.querySelectorAll('[data-st]').forEach((x) => x.classList.toggle('on', x === b));
+        el.querySelector('.tf-wish').hidden = !wishSt;
+      });
       el.querySelector('#tf-ph-btn').onclick = async () => {
         const mode = await menu('Photo de l\'outil', [{ label: 'Prendre une photo', icon: 'camera', value: 'cam' }, { label: 'Choisir dans la galerie', icon: 'image', value: 'lib' }]);
         if (!mode) return;
@@ -88,7 +111,8 @@ export function toolForm(tool, presetCat) {
       };
       const save = async (again) => {
         const n = name.value.trim(); if (!n) return name.focus();
-        const data = { ...d, name: n, category: sel.value, notes: el.querySelector('#tf-notes').value.trim(), photo };
+        const data = { ...d, name: n, category: sel.value, notes: el.querySelector('#tf-notes').value.trim(), photo, wish: wishSt,
+          price: el.querySelector('#tf-price').value.trim(), link: el.querySelector('#tf-link').value.trim() };
         if (tool) await store.setData(tool.id, data);
         else await store.create('tool', { data });
         if (again) {
@@ -125,7 +149,7 @@ async function catActions(cat) {
 /* ---------- Choisir des outils pour un chantier ---------- */
 // Renvoie [{ category, tools: [{id, name}] }] ; les outils déjà présents sont cochés d'office.
 export function pickTools(already = new Set()) {
-  const groups = [...byCat()].filter(([, arr]) => arr.length);
+  const groups = [...byCat(false)].filter(([, arr]) => arr.length);
   return new Promise((resolve) => {
     let done = false;
     const s = sheet({
@@ -192,7 +216,7 @@ export function viewProjectTools(root, pid, back) {
   if (!pmMode.has(pid)) pmMode.set(pid, need.size ? 'charger' : 'choisir');
   const mode = pmMode.get(pid);
   const save = (n, pk) => store.update(pid, {}, { tools: { need: [...n], packed: [...pk].filter((id) => n.has(id)) } });
-  const groups = [...byCat()].filter(([, arr]) => arr.length);
+  const groups = [...byCat(false)].filter(([, arr]) => arr.length);
   const shown = mode === 'choisir' ? groups : groups.map(([c, arr]) => [c, arr.filter((t) => need.has(t.id))]).filter(([, arr]) => arr.length);
   const pct = need.size ? Math.round((packed.size / need.size) * 100) : 0;
   const isOn = (t) => (mode === 'choisir' ? need.has(t.id) : packed.has(t.id));
