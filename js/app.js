@@ -9,7 +9,9 @@ import {
 import { renderList } from './list.js';
 import { renderNote } from './note.js';
 import { VERSION } from './config.js';
-import { seedTemplates } from './seed.js';
+import { seedTemplates, seedTools } from './seed.js';
+import { viewTools } from './tools.js';
+import { viewHome, jobs } from './home.js';
 import { shoppingItems, updateEntry, noteTodos, checkNoteTodo, alerts, autoStatus } from './auto.js';
 
 const main = () => $('#main');
@@ -100,6 +102,8 @@ const SIDE = [
   { r: '#/notes', label: 'Mes notes', icon: 'note' },
   { r: '#/listes', label: 'Mes listes', icon: 'list' },
   { r: '#/achats', label: 'À acheter', icon: 'material' },
+  { r: '#/materiel', label: 'Mon matériel', icon: 'tool' },
+  { r: '#/maison', label: 'Notre maison', icon: 'house' },
   { r: '#/photos', label: 'Mes photos', icon: 'photo' },
   { r: '#/inbox', label: 'À classer', icon: 'inbox' },
   { r: '#/recherche', label: 'Recherche', icon: 'search' },
@@ -136,8 +140,8 @@ function startApp() {
   store.normalize();
   setTimeout(() => store.normalize(), 6000);
   // modèles de départ : seulement une fois les données du compte reçues (jamais en double)
-  if (DEMO) seedTemplates();
-  else { let off = null, done = false; off = onStatus((st) => { if (!done && st.lastSync && !st.error) { done = true; off?.(); seedTemplates(); } }); }
+  if (DEMO) { seedTemplates(); seedTools(); }
+  else { let off = null, done = false; off = onStatus((st) => { if (!done && st.lastSync && !st.error) { done = true; off?.(); seedTemplates(); seedTools(); } }); }
 }
 
 function renderSync(s) {
@@ -172,6 +176,8 @@ const ROUTES = [
   [/^#\/notes$/, viewNotes],
   [/^#\/listes$/, viewLists],
   [/^#\/achats$/, viewShopping],
+  [/^#\/materiel$/, () => viewTools(main())],
+  [/^#\/maison$/, () => viewHome(main())],
   [/^#\/photos(\?.*)?$/, viewPhotos],
   [/^#\/inbox$/, viewInbox],
   [/^#\/recherche$/, viewSearch],
@@ -432,11 +438,20 @@ function viewDashboard() {
   const todos = noteTodos();
   const buy = shoppingItems();
   const buyProjects = new Set(buy.map((b) => b.list.project_id)).size;
+  const hj = jobs(); const hDone = hj.filter((j) => j.data.done).length;
+  const homeStat = hj.length ? (hj.length - hDone ? `Encore ${hj.length - hDone} finition${hj.length - hDone > 1 ? 's' : ''}` : 'Tout est fini !') : 'Les finitions à faire';
+  const homePct = hj.length ? Math.round((hDone / hj.length) * 100) : null;
+  const toolCount = store.byKind('tool').length;
   const today = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   main().innerHTML = `<div class="page dash">
     <div class="dash-head"><h1 class="dash-title">Atelier<br><em>Guigui</em></h1><span class="ref">${esc(new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('/', '.'))}</span></div>
     <div class="rule"></div>
+
+    <div class="spaces">
+      <a class="space" href="#/maison">${icon('house')}<span><b>Notre maison</b><small>${homeStat}</small></span>${homePct !== null ? `<div class="space-bar">${bar(homePct)}</div>` : ''}</a>
+      <a class="space" href="#/materiel">${icon('tool')}<span><b>Mon matériel</b><small>${toolCount ? `${toolCount} outil${toolCount > 1 ? 's' : ''}` : 'Inventaire de l\'atelier'}</small></span></a>
+    </div>
 
     ${al.length ? `<section class="alerts">${al.slice(0, 4).map((x) => `<a class="alert ${x.level}" href="#/p/${x.p.id}">${icon(x.level === 'idle' ? 'clock' : 'calendar')}<span><b>${esc(itemTitle(x.p))}</b><small>${esc(x.text)}</small></span>${icon('chevron')}</a>`).join('')}</section>` : ''}
 
@@ -777,12 +792,12 @@ function viewSearch() {
   if (q.length >= 2) {
     res = store.list((it) => !it.data?.template).filter((it) => {
       const d = it.data || {};
-      const hay = [itemTitle(it), d.client, d.address, d.description, d.notes, d.caption, plainText(d.body || ''),
+      const hay = [itemTitle(it), d.category, d.room, d.client, d.address, d.description, d.notes, d.caption, plainText(d.body || ''),
         ...(d.entries || []).map((e) => [e.text, e.ref, e.supplier, e.notes, e.material, e.dims].join(' '))].join(' ').toLowerCase();
       return hay.includes(q);
     }).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 80);
   }
-  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos']];
+  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['tool', 'Mon matériel'], ['homejob', 'Notre maison']];
   main().innerHTML = `<div class="page">
     <div class="searchbox big">${icon('search')}<input class="input" id="sq" placeholder="Rechercher partout : projet, client, note, pièce, référence…" value="${esc(searchQ)}" autofocus></div>
     ${q.length < 2 ? '<p class="muted small">Tapez au moins deux lettres.</p>' : !res.length ? '<p class="muted">Aucun résultat.</p>'
@@ -835,7 +850,7 @@ function viewTrash() {
   const t = store.trash();
   main().innerHTML = `<div class="page narrow">
     <div class="page-head sub"><a class="icon-btn" href="#/reglages">${icon('back')}</a><h1 class="h1 grow">Corbeille</h1></div>
-    ${t.length ? `<div class="rows">${t.map((it) => `<div class="row"><div class="row-main"><div class="row-ic k-${it.kind}">${icon({ project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo' }[it.kind])}</div><div class="row-text"><div class="row-title">${esc(itemTitle(it))}</div><div class="row-meta"><span>Supprimé ${ago(it.deleted_at)}</span></div></div></div>
+    ${t.length ? `<div class="rows">${t.map((it) => `<div class="row"><div class="row-main"><div class="row-ic k-${it.kind}">${icon({ project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo', tool: 'tool', homejob: 'house' }[it.kind])}</div><div class="row-text"><div class="row-title">${esc(itemTitle(it))}</div><div class="row-meta"><span>Supprimé ${ago(it.deleted_at)}</span></div></div></div>
       <button class="btn small" data-restore="${it.id}">${icon('restore')}<span>Restaurer</span></button><button class="icon-btn" data-purge="${it.id}" aria-label="Supprimer définitivement">${icon('trash')}</button></div>`).join('')}</div>`
       : '<div class="empty-card"><p>La corbeille est vide.</p></div>'}
   </div>`;

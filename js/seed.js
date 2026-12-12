@@ -55,3 +55,17 @@ export async function seedTemplates() {
     for (const [id, parent, title, body] of m.notes) await store.insert({ id, kind: 'note', project_id: m.id, parent_id: parent, position: i++, data: { title, body } });
   }
 }
+
+const STARTER_TOOLS = {
+  'Base menuiserie': ['Visseuse', 'Tournevis', 'Mètre', 'Crayon de menuisier', 'Équerre', 'Niveau', 'Serre-joints', 'Cutter', 'Ciseaux à bois', 'Maillet'],
+  'Électroportatif': ['Scie plongeante et rail', 'Scie sauteuse', 'Défonceuse', 'Ponceuse', 'Raboteuse', 'Perforateur'],
+  'Maçonnerie': ['Truelle', 'Auge', 'Taloche', 'Règle alu', 'Bétonnière', 'Malaxeur'],
+  'Sécurité': ['Lunettes', 'Casque antibruit', 'Masque', 'Gants'],
+};
+export async function seedTools() {
+  if (store.get(ID(1000))) return; // déjà proposé une fois
+  let n = 0;
+  for (const [category, names] of Object.entries(STARTER_TOOLS)) {
+    for (const name of names) await store.insert({ id: ID(1000 + n), kind: 'tool', position: n++, data: { name, category, notes: '' } });
+  }
+}

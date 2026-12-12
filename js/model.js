@@ -15,6 +15,7 @@ export const LIST_TYPES = [
   { v: 'simple', label: 'Liste simple', hint: 'Cases à cocher : appels, vérifications, étapes…', icon: 'list' },
   { v: 'materiel', label: 'Matériel et fournitures', hint: 'Quantité nécessaire / disponible, référence, fournisseur', icon: 'material' },
   { v: 'fabrication', label: 'Liste de fabrication', hint: 'Pièces à fabriquer avec compteur + / −', icon: 'ruler' },
+  { v: 'outillage', label: 'Matériel à emporter', hint: 'Outils du chantier, choisis dans « Mon matériel »', icon: 'tasks' },
 ];
 export const listTypeLabel = (v) => LIST_TYPES.find((t) => t.v === v)?.label || 'Liste';
 
@@ -50,13 +51,14 @@ export function sectionOf(it) {
   return 'infos';
 }
 
-export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo' };
+export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo', tool: 'tool', homejob: 'house' };
 
 export function itemTitle(it) {
   if (!it) return '';
   const d = it.data || {};
   if (it.kind === 'note') return d.title?.trim() || firstLine(d.body) || 'Note sans titre';
   if (it.kind === 'photo') return d.caption?.trim() || 'Photo du ' + fdate(it.created_at);
+  if (it.kind === 'homejob') return d.title?.trim() || 'Finition';
   return d.name?.trim() || 'Sans titre';
 }
 function firstLine(html = '') {
@@ -98,12 +100,16 @@ export function pathOf(it) {
   return out;
 }
 export function placeLabel(it) {
+  if (it.kind === 'tool') return 'Mon matériel · ' + (it.data.category || '');
+  if (it.kind === 'homejob') return 'Notre maison' + (it.data.room ? ' · ' + it.data.room : '');
   if (it.data?.inbox) return 'À classer';
   const p = pathOf(it);
   if (!p.length) return 'À classer';
   return p.map(itemTitle).join(' › ');
 }
 export function routeOf(it) {
+  if (it.kind === 'tool') return '#/materiel';
+  if (it.kind === 'homejob') return '#/maison';
   return { project: '#/p/', folder: '#/f/', list: '#/l/', note: '#/n/', photo: '#/photo/' }[it.kind] + it.id;
 }
 

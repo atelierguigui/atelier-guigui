@@ -223,7 +223,7 @@ export const store = {
   async normalize() {
     const fix = [];
     items.forEach((it) => {
-      if (it.deleted_at || it.kind === 'project' || it.data?.template) return;
+      if (it.deleted_at || !['note', 'list', 'photo', 'folder'].includes(it.kind) || it.data?.template) return;
       if (!it.project_id && (!it.data?.inbox || it.parent_id)) {
         const parent = it.parent_id ? items.get(it.parent_id) : null;
         if (parent && !parent.project_id && parent.kind === 'folder' && !parent.deleted_at) return; // rangé dans un dossier déjà à classer

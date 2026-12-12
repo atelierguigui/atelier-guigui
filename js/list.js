@@ -2,6 +2,7 @@
 import { Sortable } from './vendor/libs.js';
 import { store, saveImage } from './store.js';
 import { esc, icon, $, $$, sheet, menu, promptBox, toast } from './ui.js';
+import { pickTools, mergeTools } from './tools.js';
 import { itemTitle, listTypeLabel, listProgress, entryDone, bar, pathOf, routeOf, itemActions, hydrateImages, LIST_TYPES, pickDestination } from './model.js';
 
 const newEntry = (p = {}) => ({ id: crypto.randomUUID(), text: '', done: false, ...p });
@@ -39,15 +40,16 @@ export function renderList(root, id, ctx) {
           <button class="btn ghost small" id="hide">${icon(d.hideDone ? 'eye' : 'eyeOff')}<span>${d.hideDone ? 'Afficher les terminés' : 'Masquer les terminés'}</span></button></div>
       </div>
 
-      <div class="entries" id="entries">${visible.map((e) => entryHtml(type, e)).join('')}</div>
-      ${!entries.length ? `<p class="muted small center">${type === 'fabrication' ? 'Ajoutez les pièces à fabriquer : étagères, montants, portes…' : type === 'materiel' ? 'Ajoutez le matériel : panneaux, tasseaux, visserie…' : 'Ajoutez vos points à cocher.'}</p>` : ''}
+      <div class="entries" id="entries">${visible.map((e) => entryHtml(type, e, blockState(entries, e))).join('')}</div>
+      ${!entries.length ? `<p class="muted small center">${type === 'outillage' ? 'Piochez des blocs entiers (Base menuiserie, Maçonnerie…) ou des outils un par un dans votre inventaire.' : type === 'fabrication' ? 'Ajoutez les pièces à fabriquer : étagères, montants, portes…' : type === 'materiel' ? 'Ajoutez le matériel : panneaux, tasseaux, visserie…' : 'Ajoutez vos points à cocher.'}</p>` : ''}
       ${d.hideDone && p.done ? `<p class="muted small center">${p.done} élément(s) terminé(s) masqué(s)</p>` : ''}
 
       <form class="add-entry" id="add">
-        ${type !== 'simple' ? `<input class="input qty" id="add-qty" inputmode="decimal" placeholder="Qté" aria-label="Quantité">` : ''}
-        <input class="input" id="add-text" placeholder="${type === 'fabrication' ? 'Nouvelle pièce…' : type === 'materiel' ? 'Nouveau matériel…' : 'Ajouter un élément…'}" autocomplete="off" enterkeyhint="done">
+        ${!CHECKABLE(type) ? `<input class="input qty" id="add-qty" inputmode="decimal" placeholder="Qté" aria-label="Quantité">` : ''}
+        <input class="input" id="add-text" placeholder="${type === 'fabrication' ? 'Nouvelle pièce…' : type === 'materiel' ? 'Nouveau matériel…' : type === 'outillage' ? 'Outil en plus (ex. raboteuse)…' : 'Ajouter un élément…'}" autocomplete="off" enterkeyhint="done">
         <button class="btn primary" type="submit" aria-label="Ajouter">${icon('plus')}</button>
       </form>
+      ${type === 'outillage' ? `<button class="btn primary big pick-tools" id="pick-tools">${icon('tasks')}<span>Choisir dans mon matériel</span></button>` : ''}
       <button class="link center-block" id="add-section">${icon('plus', 'tiny')} Ajouter une catégorie</button>
     </div>`;
 
@@ -87,11 +89,24 @@ export function renderList(root, id, ctx) {
       if (t) save([...entries, newEntry({ text: t, section: true })]);
     };
 
+    $('#pick-tools')?.addEventListener('click', async () => {
+      const cur = get().data.entries || [];
+      const picked = await pickTools(new Set(cur.map((e) => e.toolId).filter(Boolean)));
+      if (picked?.length) { save(mergeTools(cur, picked)); toast(`${picked.reduce((n, g) => n + g.tools.length, 0)} outil(s) ajouté(s)`); }
+    });
     // interactions sur les éléments
     $$('[data-eid]', root).forEach((row) => {
       const eid = row.dataset.eid;
       const upd = (patch) => save(get().data.entries.map((e) => (e.id === eid ? { ...e, ...patch } : e)));
       const cur = () => get().data.entries.find((e) => e.id === eid);
+      row.querySelector('[data-block]')?.addEventListener('click', () => {
+        const all = get().data.entries; const i = all.findIndex((x) => x.id === eid);
+        let j = i + 1; const ids = [];
+        while (j < all.length && !all[j].section) ids.push(all[j++].id);
+        const allDone = ids.every((x) => all.find((y) => y.id === x).done);
+        save(all.map((x) => (ids.includes(x.id) ? { ...x, done: !allDone } : x)));
+        if (navigator.vibrate) navigator.vibrate(18);
+      });
       row.querySelector('[data-check]')?.addEventListener('click', () => {
         const e = cur();
         const isDone = entryDone(type, e);
@@ -145,9 +160,20 @@ export function renderList(root, id, ctx) {
   return () => unsub();
 }
 
-function entryHtml(type, e) {
+// état d'un bloc (catégorie) : combien d'éléments cochés dessous
+function blockState(entries, sec) {
+  if (!sec.section) return null;
+  const i = entries.indexOf(sec); const kids = [];
+  for (let j = i + 1; j < entries.length && !entries[j].section; j++) kids.push(entries[j]);
+  return { total: kids.length, done: kids.filter((k) => k.done).length };
+}
+const CHECKABLE = (t) => t === 'simple' || t === 'outillage';
+
+function entryHtml(type, e, bs) {
   if (e.section) {
-    return `<div class="entry section" data-eid="${e.id}"><div class="grip">${icon('grip')}</div><h3>${esc(e.text)}</h3><button class="icon-btn" data-open aria-label="Modifier">${icon('more')}</button></div>`;
+    const all = bs && bs.total && bs.done === bs.total;
+    const blockBtn = CHECKABLE(type) && bs?.total ? `<button class="check block ${all ? 'on' : ''}" data-block aria-label="Cocher tout le bloc">${icon('check')}</button>` : '';
+    return `<div class="entry section ${all ? 'done' : ''}" data-eid="${e.id}"><div class="grip">${icon('grip')}</div>${blockBtn}<h3>${esc(e.text)}</h3>${bs?.total && CHECKABLE(type) ? `<span class="bcount">${bs.done}/${bs.total}</span>` : ''}<button class="icon-btn" data-open aria-label="Modifier">${icon('more')}</button></div>`;
   }
   const done = entryDone(type, e);
   const details = [e.dims, e.material, e.ref, e.supplier].filter(Boolean).map(esc).join(' · ');
@@ -161,15 +187,15 @@ function entryHtml(type, e) {
     counter = `<div class="counter small"><button class="cbtn" data-dec aria-label="Moins">${icon('minus')}</button><span class="cval"><b>${+e.have || 0}</b>/${+e.need || 0}</span><button class="cbtn plus" data-inc aria-label="Plus">${icon('plus')}</button></div>
       <span class="mstat ${st}">${st === 'ok' ? 'Disponible' : st === 'part' ? 'Partiel' : 'À acheter'}</span>`;
   }
-  const textEl = type === 'simple'
+  const textEl = CHECKABLE(type)
     ? `<input class="e-input" data-text value="${esc(e.text)}" aria-label="Texte">`
     : `<button class="e-name" data-open><b>${esc(e.text)}</b>${details ? `<small>${details}</small>` : ''}${notes}</button>`;
   return `<div class="entry ${done ? 'done' : ''}" data-eid="${e.id}">
     <div class="grip">${icon('grip')}</div>
     <button class="check ${done ? 'on' : ''}" data-check aria-label="${done ? 'Décocher' : 'Cocher'}">${icon('check')}</button>
-    ${thumb}<div class="e-main">${textEl}${type === 'simple' && notes ? notes : ''}</div>
+    ${thumb}<div class="e-main">${textEl}${CHECKABLE(type) && notes ? notes : ''}</div>
     ${counter}
-    ${type === 'simple' ? `<button class="icon-btn dim" data-open aria-label="Détails">${icon('more')}</button>` : ''}
+    ${CHECKABLE(type) ? `<button class="icon-btn dim" data-open aria-label="Détails">${icon('more')}</button>` : ''}
   </div>`;
 }
 
