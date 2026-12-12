@@ -112,7 +112,7 @@ const SIDE = [
   { r: '#/projets', label: 'Mes projets', icon: 'projects' },
   { r: '#/notes', label: 'Mes notes', icon: 'note' },
   { r: '#/listes', label: 'Mes listes', icon: 'list' },
-  { r: '#/achats', label: 'À acheter', icon: 'material' },
+  { r: '#/achats', label: 'Courses', icon: 'cart' },
   { r: '#/materiel', label: 'Mon matériel', icon: 'tool' },
   { r: '#/maison', label: 'Notre maison', icon: 'house' },
   { r: '#/photos', label: 'Mes photos', icon: 'photo' },
@@ -473,7 +473,7 @@ function viewDashboard() {
       <div class="card-list">${todos.slice(0, 8).map((t) => `<div class="line todo-line"><button class="check" data-todo="${t.note.id}:${t.index}" aria-label="Fait">${icon('check')}</button><a class="line-main" href="#/n/${t.note.id}"><b>${esc(t.text)}</b><small>${esc(t.project ? itemTitle(t.project) : 'À classer')} · ${esc(itemTitle(t.note))}</small></a></div>`).join('')}</div>
       ${todos.length > 8 ? `<p class="muted small">… et ${todos.length - 8} autre(s) dans vos notes.</p>` : ''}</section>` : ''}
 
-    <a class="buy-banner ${buy.length ? '' : 'empty'}" href="#/achats">${icon('material')}<span><b>Liste d'achats${buy.length ? ` · ${buy.length} article${buy.length > 1 ? 's' : ''}` : ''}</b><small>${buy.length ? (buyProjects > 1 ? `Matériel à acheter sur ${buyProjects} projets` : 'Matériel à acheter') : 'Rien à acheter : le matériel des listes « Matériel » apparaîtra ici'}</small></span>${icon('chevron')}</a>
+    <a class="buy-banner ${buy.length ? '' : 'empty'}" href="#/achats">${icon('cart')}<span><b>Courses${buy.length ? ` · ${buy.length} article${buy.length > 1 ? 's' : ''}` : ''}</b><small>${buy.length ? (buyProjects > 1 ? `Matériel à acheter sur ${buyProjects} projets` : 'Tout ce qu\'il reste à acheter') : 'Rien à acheter pour l\'instant'}</small></span>${icon('chevron')}</a>
 
     ${lists.length ? `<section class="block"><div class="block-head"><h2>Listes en cours</h2><a href="#/listes" class="more">Toutes ${icon('chevron')}</a></div>
       <p class="muted small block-hint">Les dernières listes de vos projets qui ne sont pas encore finies.</p>
@@ -692,7 +692,7 @@ function viewLists() {
     .sort((a, b) => listProgress(a).left === 0 ? 1 : listProgress(b).left === 0 ? -1 : b.updated_at.localeCompare(a.updated_at));
   main().innerHTML = `<div class="page">
     <div class="page-head"><h1 class="h1">Mes listes</h1><button class="btn primary" id="nl">${icon('plus')}<span>Nouvelle liste</span></button></div>
-    <p class="muted small">Toutes les listes de tous les projets. <a href="#/achats"><b>Voir la liste d'achats</b></a> · <a href="#/modeles">Modèles de listes</a></p>
+    <p class="muted small">Toutes les listes de tous les projets. <a href="#/achats"><b>Voir les courses</b></a> · <a href="#/modeles">Modèles de listes</a></p>
     ${lists.length ? `<div class="rows">${lists.map((n) => itemRow(n, { showPlace: true })).join('')}</div>` : '<div class="empty-card"><p>Aucune liste pour l\'instant.</p></div>'}
   </div>`;
   $('#nl').onclick = () => createKind('list', { parent_id: null, project_id: null });
@@ -710,7 +710,7 @@ function viewShopping() {
     groups.get(key).push(x);
   });
   main().innerHTML = `<div class="page narrow">
-    <div class="page-head"><h1 class="h1">À acheter</h1></div>
+    <div class="page-head"><h1 class="h1">${icon('cart', 'h-ic')}Courses</h1></div>
     <p class="muted small">Tout ce qui reste à acheter : matériel des projets, achats de « Notre maison » et machines prévues dans « Mon matériel ». Cocher ici coche aussi à la source.</p>
     <div class="chips"><button class="chip-btn ${buyGroup === 'categorie' ? 'on' : ''}" data-g="categorie">Par catégorie</button><button class="chip-btn ${buyGroup === 'fournisseur' ? 'on' : ''}" data-g="fournisseur">Par fournisseur</button><button class="chip-btn ${buyGroup === 'projet' ? 'on' : ''}" data-g="projet">Par projet</button></div>
     ${items.length ? [...groups].sort((a, b) => (a[0].startsWith('Fournisseur non') ? 1 : 0) - (b[0].startsWith('Fournisseur non') ? 1 : 0) || a[0].localeCompare(b[0])).map(([k, arr]) => `<h3 class="group-title">${esc(k)} <span class="n">${arr.length}</span></h3>

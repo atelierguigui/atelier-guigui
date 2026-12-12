@@ -67,7 +67,7 @@ function card(j) {
     <div class="hcard-img" data-img="${esc(img || '')}">${img ? '' : icon('photo')}${d.done && d.after ? '<span class="after-tag">Après</span>' : ''}</div>
     <div class="hcard-body">
       <div class="hcard-text">${d.room ? `<small>${esc(d.room)}</small>` : ''}<b>${esc(d.title)}</b>${d.done && d.doneAt ? `<small class="ok">Fait le ${fdate(d.doneAt)}</small>` : ''}
-        ${(d.buy || []).some((x) => !x.done) ? `<small class="to-buy">${icon('material', 'tiny')} ${(d.buy || []).filter((x) => !x.done).length} à acheter</small>` : ''}
+        ${(d.buy || []).some((x) => !x.done) ? `<small class="to-buy">${icon('cart', 'tiny')} ${(d.buy || []).filter((x) => !x.done).length} à acheter</small>` : ''}
         ${!d.done ? `<div class="hprog">${bar(jobPct(j))}<span>${jobPct(j)} %</span></div>${(d.steps || []).length ? `<small>${d.steps.filter((x) => x.done).length}/${d.steps.length} étapes</small>` : ''}` : ''}</div>
       <button class="check big-check ${d.done ? 'on' : ''}" data-done="${j.id}" aria-label="${d.done ? 'Décocher' : 'C\'est fait'}">${icon('check')}</button>
     </div>
@@ -98,7 +98,7 @@ function jobForm(job) {
       <div class="field"><span>À acheter pour cette finition</span>
         <div class="jf-steps" id="jf-buy"></div>
         <div class="jf-add"><input class="input qty" id="jf-bq" inputmode="decimal" placeholder="Qté"><input class="input" id="jf-bt" placeholder="Ex. Colle MS polymère" enterkeyhint="done"><button type="button" class="btn small" id="jf-bok">${icon('plus')}</button></div>
-        <small class="muted">Ajouté automatiquement à la Liste d'achats.</small></div>
+        <small class="muted">Ajouté automatiquement aux Courses.</small></div>
       <label class="field"><span>Notes (facultatif)</span><input class="input" id="jf-notes" value="${esc(d.notes || '')}" placeholder="Ex. Colle MS polymère, 3 m"></label>
       ${job && d.done ? `<div class="field"><span>Photo du résultat</span><div class="cover-pick ${after ? '' : 'empty'}" id="jf-af" data-img="${esc(after || '')}"><button type="button" class="btn ghost small" id="jf-af-btn">${icon('camera')}<span>${after ? 'Changer' : 'Ajouter la photo « après »'}</span></button></div></div>` : ''}`,
     actions: `${job ? `<button class="icon-btn" id="jf-del" aria-label="Supprimer">${icon('trash')}</button><span class="grow"></span>` : ''}<button class="btn ghost" data-close>Annuler</button><button class="btn primary" id="jf-ok">${job ? 'Enregistrer' : 'Ajouter'}</button>`,
@@ -158,8 +158,8 @@ function jobForm(job) {
         if (job) await store.setData(job.id, data); else await store.create('homejob', { data });
         api.close();
         const nb = buy.filter((x) => !x.done).length;
-        if (!job) toast(nb ? `Finition ajoutée · ${nb} article${nb > 1 ? 's' : ''} dans la Liste d'achats` : 'Finition ajoutée');
-        else if (nb && nb !== (d.buy || []).filter((x) => !x.done).length) toast('Liste d\'achats mise à jour');
+        if (!job) toast(nb ? `Finition ajoutée · ${nb} article${nb > 1 ? 's' : ''} ajouté${nb > 1 ? 's' : ''} aux Courses` : 'Finition ajoutée');
+        else if (nb && nb !== (d.buy || []).filter((x) => !x.done).length) toast('Courses mises à jour');
       };
       t.onkeydown = (e) => { if (e.key === 'Enter') el.querySelector('#jf-ok').click(); };
       el.querySelector('#jf-del')?.addEventListener('click', async () => { api.close(); await store.remove(job.id); toast('Finition supprimée', { action: 'Annuler', onAction: () => store.restore(job.id) }); });
