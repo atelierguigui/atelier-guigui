@@ -91,7 +91,7 @@ export function toolForm(tool, presetCat, presetWish = false) {
       <label class="field"><span>Catégorie</span><select class="input" id="tf-cat">${catOptions(d.category)}</select></label>
       <div class="field"><span>Statut</span><div class="seg pm-seg tf-st"><button type="button" data-st="own" class="${!d.wish ? 'on' : ''}">Je l'ai</button><button type="button" data-st="wish" class="${d.wish ? 'on' : ''}">À acheter</button></div></div>
       <label class="field"><span>Marque et modèle (facultatif)</span><input class="input" id="tf-brand" value="${esc(d.brand || '')}" placeholder="Ex. Mirka Deros 650CV"></label>
-      <details class="tf-buy" ${d.boughtOn || d.shop || d.invoice || d.price || d.link ? 'open' : ''}><summary>${icon('receipt')}<span class="tf-buy-title">${d.wish ? 'Où l\'acheter' : 'Détails de l\'achat'}</span>${icon('down', 'tiny')}</summary>
+      <details class="tf-buy" ${d.wish || d.boughtOn || d.shop || d.invoice || d.price || d.link ? 'open' : ''}><summary>${icon('receipt')}<span class="tf-buy-title">${d.wish ? 'Où l\'acheter' : 'Détails de l\'achat'}</span>${icon('down', 'tiny')}</summary>
         <div class="form-2"><label class="field"><span class="tf-l-shop">${d.wish ? 'Magasin ou site' : 'Acheté chez'}</span><input class="input" id="tf-shop" value="${esc(d.shop || '')}" placeholder="Ex. Würth, Amazon, Leroy Merlin"></label>
           <label class="field"><span class="tf-l-price">${d.wish ? 'Prix estimé (€)' : 'Prix payé (€)'}</span><input class="input" id="tf-price" inputmode="decimal" value="${esc(d.price || '')}"></label></div>
         <label class="field"><span>Lien du produit (facultatif)</span><input class="input" id="tf-link" type="url" value="${esc(d.link || '')}" placeholder="https://…"></label>
