@@ -101,9 +101,11 @@ function showLogin() {
 const NAV = [
   { r: '#/', label: 'Accueil', icon: 'home' },
   { r: '#/projets', label: 'Projets', icon: 'projects' },
+  { r: '#/maison', label: 'Maison', icon: 'house' },
   { r: 'new', label: 'Créer', icon: 'plus' },
+  { r: '#/materiel', label: 'Matériel', icon: 'tool' },
   { r: '#/notes', label: 'Notes', icon: 'note' },
-  { r: '#/inbox', label: 'À classer', icon: 'inbox' },
+  { r: '#/inbox', label: 'Classer', icon: 'inbox' },
 ];
 const SIDE = [
   { r: '#/', label: 'Accueil', icon: 'home' },
@@ -127,14 +129,6 @@ function startApp() {
       <nav>${SIDE.map((n) => `<a href="${n.r}" data-nav="${n.r}">${icon(n.icon)}<span>${n.label}</span><em data-count="${n.r}"></em></a>`).join('')}</nav>
       <div class="side-foot"><a href="#/reglages" data-nav="#/reglages">${icon('settings')}<span>Réglages</span></a></div>
     </aside>
-    <header class="top">
-      <a class="top-brand" href="#/"><img src="icons/icon-192.png" alt=""><span>Atelier <b>Guigui</b></span></a>
-      <div class="top-actions">
-        <span class="sync" id="sync" title=""></span>
-        <a class="icon-btn" href="#/recherche" aria-label="Rechercher">${icon('search')}</a>
-        <a class="icon-btn" href="#/reglages" aria-label="Réglages">${icon('settings')}</a>
-      </div>
-    </header>
     <main id="main"></main>
     <nav class="tabbar">${NAV.map((n) => n.r === 'new'
       ? `<button class="tab-new" data-new aria-label="Créer">${icon('plus')}</button>`
@@ -455,7 +449,9 @@ function viewDashboard() {
   const today = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   main().innerHTML = `<div class="page dash">
-    <div class="dash-head"><h1 class="dash-title">Atelier<br><em>Guigui</em></h1><span class="ref">${esc(new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('/', '.'))}</span></div>
+    <div class="dash-head"><h1 class="dash-title">Atelier<br><em>Guigui</em></h1><div class="dash-side">
+      <div class="dash-tools"><span class="sync" id="sync" title=""></span><a class="mini-btn" href="#/recherche" aria-label="Rechercher">${icon('search')}</a><a class="mini-btn" href="#/reglages" aria-label="Réglages">${icon('settings')}</a></div>
+      <span class="ref">${esc(new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('/', '.'))}</span></div></div>
     <div class="rule"></div>
 
     <div class="spaces">
@@ -486,6 +482,7 @@ function viewDashboard() {
       <div class="rows">${notes.map((n) => itemRow(n, { showPlace: true })).join('')}</div></section>` : ''}
   </div>`;
   $$('[data-newproj]').forEach((b) => b.onclick = () => projectForm());
+  renderSync(status);
   $$('[data-todo]').forEach((b) => b.onclick = async () => {
     const [nid, i] = b.dataset.todo.split(':');
     b.classList.add('on'); if (navigator.vibrate) navigator.vibrate(12);
