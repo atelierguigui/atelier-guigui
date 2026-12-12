@@ -834,3 +834,11 @@ em[data-count] { left: calc(50% + 4px); }
 .dr-link em { font-style: normal; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--red); color: #fff; font: 700 11px/20px var(--body); text-align: center; }
 .dr-link small { color: var(--muted); font-size: 12px; }
 .dr-foot { margin: auto 10px 0; padding-top: 16px; color: var(--faint); font-size: 12px; }
+/* écran « Photo rapide » */
+.qp-wrap { position: fixed; inset: 0; z-index: 180; background: var(--bg); display: grid; place-items: center; padding: calc(20px + var(--safe-t)) 20px calc(20px + var(--safe-b)); }
+.qp { width: min(420px, 100%); display: flex; flex-direction: column; align-items: stretch; gap: 16px; text-align: center; }
+.qp-shot { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--red); color: #fff; border: 0; font: 700 26px var(--head); text-transform: uppercase; letter-spacing: .05em; }
+.qp-shot .ic { width: 96px; height: 96px; stroke-width: 1.4; }
+.qp-shot:active { background: var(--red-2); }
+.qp-count { min-height: 22px; margin: 0; font-weight: 600; color: #2f7d4a; }
+.qp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

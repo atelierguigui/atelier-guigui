@@ -140,6 +140,7 @@ function startApp() {
   store.subscribe(() => { updateCounts(); if (current.live !== false) route(true); clearTimeout(autoT); autoT = setTimeout(autoStatus, 700); });
   route();
   updateCounts();
+  quickAction();
   store.normalize();
   setTimeout(() => store.normalize(), 6000);
   // modèles de départ : seulement une fois les données du compte reçues (jamais en double)
@@ -829,6 +830,44 @@ function exportData() {
   const blob = new Blob([JSON.stringify({ app: 'Atelier Guigui', exported: new Date().toISOString(), items: store.exportAll() }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `atelier-guigui-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+}
+
+/* =================== Raccourcis du téléphone (appui long sur l'icône) =================== */
+function quickAction() {
+  const params = new URLSearchParams(location.search);
+  const action = params.get('action');
+  if (!action) return;
+  params.delete('action');
+  history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash);
+  if (action === 'note') return createKind('note', null);
+  if (action !== 'photo') return;
+  let count = 0;
+  const wrap = document.createElement('div');
+  wrap.className = 'qp-wrap';
+  wrap.innerHTML = `<div class="qp">
+    <p class="eyebrow">Photo rapide · va dans « À classer »</p>
+    <button class="qp-shot" id="qp-cam">${icon('camera')}<span>Prendre la photo</span></button>
+    <p class="qp-count" id="qp-n"></p>
+    <div class="qp-actions"><button class="btn ghost" id="qp-lib">${icon('image')}<span>Galerie</span></button><button class="btn" id="qp-done">${icon('check')}<span>Terminé</span></button></div>
+  </div>`;
+  document.body.appendChild(wrap);
+  const take = async (capture) => {
+    const files = await pickFiles({ multiple: !capture, capture });
+    if (files.length) wrap.querySelector('#qp-n').textContent = 'Enregistrement…';
+    for (const f of files) {
+      const path = await saveImage(f);
+      await store.create('photo', { data: { path, caption: '', inbox: true } });
+      count++;
+    }
+    if (files.length && wrap.isConnected) {
+      wrap.querySelector('#qp-n').textContent = `${count} photo${count > 1 ? 's' : ''} dans « À classer »`;
+      wrap.querySelector('#qp-cam span').textContent = 'Encore une photo';
+      if (navigator.vibrate) navigator.vibrate(15);
+    }
+  };
+  $('#qp-cam').onclick = () => take(true);
+  $('#qp-lib').onclick = () => take(false);
+  $('#qp-done').onclick = () => { wrap.remove(); location.hash = count ? '#/inbox' : '#/'; };
 }
 
 /* =================== Menu latéral =================== */
