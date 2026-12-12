@@ -133,6 +133,7 @@ export function renderScene(ctx, d, { w, h, view = { s: 1, x: 0, y: 0 }, grid = 
     ctx.strokeStyle = s.c; ctx.lineWidth = s.w; ctx.fillStyle = s.c;
     if (s.t === 'dim') {
       const [a, b] = s.p;
+      if (s.base) { ctx.save(); ctx.lineWidth = 1; ctx.setLineDash([4, 4]); s.base.forEach((q, i) => { const e = i ? b : a; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(e[0] + (e[0] - q[0]) * 0.25, e[1] + (e[1] - q[1]) * 0.25); ctx.stroke(); }); ctx.restore(); }
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
       drawArrowHead(ctx, b, a, 12 + s.w * 2); drawArrowHead(ctx, a, b, 12 + s.w * 2);
       // petits traits d'attache aux extrémités
@@ -296,7 +297,7 @@ export function renderSketch(root, id, ctx) {
     if (!live) return;
     const s = live; live = null;
     if (s.t === 'dim') {
-      if (dist(s.p[0], s.p[1]) < 10 / view.s) { draw(); return; }
+      if (dist(s.p[0], s.p[1]) < 10 / view.s) { draw(); await tapDim(s.p[0], s); return; }
       draw();
       const r = await askDim(d.unit || defaultUnit());
       if (r) {
@@ -329,6 +330,46 @@ export function renderSketch(root, id, ctx) {
     view = { s, x: mx - (mx - view.x) * s / view.s, y: my - (my - view.y) * s / view.s }; draw();
   }, { passive: false });
 
+  // Toucher un trait avec l'outil Cote : la cote se place toute seule le long du trait ;
+  // toucher une cote existante : on modifie sa valeur.
+  async function tapDim(p, st) {
+    const r = 20 / view.s;
+    const di = d.strokes.findIndex((x) => x.t === 'dim' && segDist(p, x.p[0], x.p[1]) < r);
+    if (di >= 0) {
+      const x = d.strokes[di];
+      const m = String(x.label || '').match(/^([\d.,]+)\s*(mm|cm|m)$/);
+      const res = await askDim(m ? m[2] : d.unit || defaultUnit(), m ? m[1] : x.label || '', true);
+      if (!res) return;
+      if (res.del) { commit(() => d.strokes.splice(di, 1)); return; }
+      d.unit = res.unit; try { localStorage.setItem('dimUnit', res.unit); } catch {}
+      commit(() => { d.strokes[di] = { ...x, label: /^\d+([.,]\d+)?$/.test(res.v) ? `${res.v} ${res.unit}` : res.v }; });
+      return;
+    }
+    let best = null, bd = r;
+    for (const x of d.strokes) {
+      if (x.t !== 'line' && x.t !== 'pen') continue;
+      for (let i = 1; i < x.p.length; i++) {
+        const dd = segDist(p, x.p[i - 1], x.p[i]);
+        if (dd < bd && dist(x.p[i - 1], x.p[i]) > 12 / view.s) { bd = dd; best = { a: x.p[i - 1], b: x.p[i], pts: x.p, closed: x.p.length > 3 && dist(x.p[0], x.p[x.p.length - 1]) < 1 }; }
+      }
+    }
+    if (!best) { hint('Touchez un trait pour le coter, ou tirez la cote d\'un point à l\'autre'); return; }
+    const { a, b } = best;
+    const L = dist(a, b), nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+    // côté extérieur : à l'opposé du centre de la forme (sinon au-dessus / à gauche)
+    const cx = best.pts.reduce((n, q) => n + q[0], 0) / best.pts.length, cy = best.pts.reduce((n, q) => n + q[1], 0) / best.pts.length;
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    let sg = best.closed || best.pts.length > 2 ? ((mx - cx) * nx + (my - cy) * ny >= 0 ? 1 : -1) : (ny < -0.1 || (Math.abs(ny) <= 0.1 && nx < 0) ? 1 : -1);
+    const off = 32;
+    const pa = [a[0] + nx * off * sg, a[1] + ny * off * sg], pb = [b[0] + nx * off * sg, b[1] + ny * off * sg];
+    const dim = { t: 'dim', c: st.c, w: st.w, p: [pa, pb], base: [a.slice(), b.slice()] };
+    d.strokes.push(dim); draw(); d.strokes.pop();
+    const res = await askDim(d.unit || defaultUnit());
+    if (!res) { draw(); return; }
+    d.unit = res.unit; try { localStorage.setItem('dimUnit', res.unit); } catch {}
+    commit(() => d.strokes.push({ ...dim, label: /^\d+([.,]\d+)?$/.test(res.v) ? `${res.v} ${res.unit}` : res.v }));
+  }
+
   function eraseAt(p) {
     const r = 14 / view.s;
     const hit = d.strokes.findIndex((s) => s.t === 'text' ? dist(s.p[0], p) < 40 / view.s
@@ -340,7 +381,7 @@ export function renderSketch(root, id, ctx) {
   $$('[data-tool]').forEach((b) => b.onclick = () => {
     tool = b.dataset.tool; $$('[data-tool]').forEach((x) => x.classList.toggle('on', x === b));
     cv.style.cursor = tool === 'hand' ? 'grab' : tool === 'text' ? 'text' : 'crosshair';
-    hint({ pen: 'Dessinez : les traits presque droits se redressent', dim: 'Tirez un trait d\'un point à l\'autre, puis saisissez la mesure', text: 'Touchez l\'endroit où écrire', erase: 'Touchez un trait pour l\'effacer', hand: 'Glissez pour déplacer · deux doigts pour zoomer' }[tool]);
+    hint({ pen: 'Dessinez : les traits presque droits se redressent', dim: 'Touchez un trait pour le coter, ou tirez la cote d\'un point à l\'autre', text: 'Touchez l\'endroit où écrire', erase: 'Touchez un trait pour l\'effacer', hand: 'Glissez pour déplacer · deux doigts pour zoomer' }[tool]);
   });
   $$('[data-color]').forEach((b) => b.onclick = () => { color = b.dataset.color; $$('[data-color]').forEach((x) => x.classList.toggle('on', x === b)); });
   $$('[data-w]').forEach((b) => b.onclick = () => { width = +b.dataset.w; $$('[data-w]').forEach((x) => x.classList.toggle('on', x === b)); });
@@ -407,17 +448,18 @@ export function renderSketch(root, id, ctx) {
 /* ---------- Saisie d'une cote avec choix de l'unité ---------- */
 const UNITS = [['mm', 'Millimètres', 'Ex. 2340'], ['cm', 'Centimètres', 'Ex. 234'], ['m', 'Mètres', 'Ex. 2,34']];
 function defaultUnit() { try { return localStorage.getItem('dimUnit') || 'mm'; } catch { return 'mm'; } }
-function askDim(unit) {
+function askDim(unit, value = '', editing = false) {
   return new Promise((resolve) => {
     let done = false;
     const s = sheet({
       title: 'Mesure de la cote',
       body: `<div class="unit-seg" role="group" aria-label="Unité">${UNITS.map(([u, l]) => `<button type="button" data-u="${u}" class="${u === unit ? 'on' : ''}" aria-label="${l}">${u}</button>`).join('')}</div>
-        <div class="unit-in"><input class="input" data-in inputmode="decimal" autocomplete="off" placeholder="${UNITS.find((x) => x[0] === unit)[2]}"><b data-ul>${unit}</b></div>
+        <div class="unit-in"><input class="input" data-in inputmode="decimal" autocomplete="off" value="${esc(value)}" placeholder="${UNITS.find((x) => x[0] === unit)[2]}"><b data-ul>${unit}</b></div>
         <p class="hint">L'unité choisie est gardée pour les cotes suivantes. Vous pouvez aussi écrire un texte libre (ex. « hauteur sous plafond »).</p>`,
-      actions: '<button class="btn ghost" data-close>Annuler</button><button class="btn primary" data-ok>Ajouter</button>',
+      actions: `${editing ? `<button class="icon-btn" data-del aria-label="Supprimer la cote">${icon('trash')}</button><span class="grow"></span>` : ''}<button class="btn ghost" data-close>Annuler</button><button class="btn primary" data-ok>${editing ? 'Enregistrer' : 'Ajouter'}</button>`,
       onOpen: (el, api) => {
         const inp = el.querySelector('[data-in]');
+        el.querySelector('[data-del]')?.addEventListener('click', () => { done = true; resolve({ del: true }); api.close(); });
         setTimeout(() => inp.focus(), 60);
         el.querySelectorAll('[data-u]').forEach((b) => (b.onclick = () => {
           unit = b.dataset.u;
