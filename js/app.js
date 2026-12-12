@@ -881,7 +881,7 @@ function openDrawer() {
   const wrap = document.createElement('div');
   wrap.className = 'drawer-wrap';
   wrap.innerHTML = `<aside class="drawer" role="dialog" aria-label="Menu">
-    <div class="dr-head"><img src="icons/icon-192.png" alt=""><span>Atelier <b>Guigui</b></span><button class="icon-btn" data-close aria-label="Fermer">${icon('close')}</button></div>
+    <div class="dr-head"><span>Atelier <b>Guigui</b></span><button class="icon-btn" data-close aria-label="Fermer">${icon('close')}</button></div>
     <button class="btn primary dr-new" id="dr-new">${icon('plus')}<span>Créer</span></button>
     <nav>
       <p class="dr-sec">Atelier</p>
