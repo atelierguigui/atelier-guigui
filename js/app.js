@@ -10,6 +10,10 @@ import { renderList } from './list.js';
 import { renderNote } from './note.js';
 import { renderSketch } from './sketch.js';
 import { viewPlans, renderPlan, addPlans } from './plans.js';
+import { viewTasks, taskForm, taskRow, bindTasks, openTasks, sortTasks } from './tasks.js';
+import { viewTime, startTimer, timeForm, timerBanner, bindTimer, projectTime, hm } from './timelog.js';
+import { viewIdeas, addIdea } from './ideas.js';
+import { exportProject } from './exports.js';
 import { viewReceipts, renderReceipt, addReceipt, projectReceipts, euro } from './receipts.js';
 import { VERSION } from './config.js';
 import { seedTemplates, seedTools } from './seed.js';
@@ -181,6 +185,9 @@ const ROUTES = [
   [/^#\/n\/([\w-]+)$/, (id) => renderNote(main(), id, ctx)],
   [/^#\/s\/([\w-]+)$/, (id) => renderSketch(main(), id, ctx)],
   [/^#\/plans$/, () => viewPlans(main())],
+  [/^#\/taches(?:\?(.*))?$/, (q) => viewTasks(main(), q || '')],
+  [/^#\/temps(?:\?(.*))?$/, (q) => viewTime(main(), q || '')],
+  [/^#\/idees(?:\?(.*))?$/, (q) => viewIdeas(main(), q || '')],
   [/^#\/justificatifs(?:\?(.*))?$/, (q) => viewReceipts(main(), q || '')],
   [/^#\/ticket\/([\w-]+)$/, (id) => renderReceipt(main(), id)],
   [/^#\/plan\/([\w-]+)$/, (id) => renderPlan(main(), id, ctx)],
@@ -272,6 +279,9 @@ function quickCreate(place = currentPlace()) {
     { k: 'plan', icon: 'plan', label: 'Plan', hint: 'PDF ou photo d\'un plan' },
     { k: 'ticket', icon: 'receipt', label: 'Ticket', hint: 'Ticket de caisse, facture' },
     { k: 'photo', icon: 'camera', label: 'Photo', hint: 'Prendre ou importer' },
+    { k: 'tache', icon: 'tasks', label: 'Tâche', hint: 'À faire, avec échéance' },
+    { k: 'chrono', icon: 'clock', label: 'Temps', hint: 'Chrono ou saisie d\'heures' },
+    { k: 'idee', icon: 'idea', label: 'Idée', hint: 'Inspiration, photo, lien' },
     { k: 'list', icon: 'list', label: 'Liste', hint: 'À cocher, matériel, pièces' },
     place ? { k: 'folder', icon: 'folder', label: 'Dossier', hint: 'Pour organiser le projet' }
       : { k: 'project', icon: 'projects', label: 'Projet', hint: 'Chantier, meuble, commande' },
@@ -295,6 +305,14 @@ export async function createKind(kind, place) {
   if (kind === 'note') {
     const it = await store.create('note', { ...target, data: { title: '', body: '', inbox, ...sec } });
     location.hash = '#/n/' + it.id;
+  } else if (kind === 'tache') {
+    taskForm(null, { project_id: target.project_id || null });
+  } else if (kind === 'chrono') {
+    const c = await menu('Temps de travail', [{ label: 'Démarrer le chrono', icon: 'play', value: 'go' }, { label: 'Saisir des heures', icon: 'edit', value: 'add' }]);
+    if (c === 'go') { await startTimer({ project_id: target.project_id || null }); route(true); }
+    if (c === 'add') timeForm(null, { project_id: target.project_id || null, onSave: () => route(true) });
+  } else if (kind === 'idee') {
+    await addIdea(target);
   } else if (kind === 'ticket') {
     await addReceipt(target);
   } else if (kind === 'plan') {
@@ -482,6 +500,7 @@ function viewDashboard() {
       <div class="dash-tools"><span class="sync" id="sync" title=""></span><a class="mini-btn" href="#/recherche" aria-label="Rechercher">${icon('search')}</a><a class="mini-btn" href="#/reglages" aria-label="Réglages">${icon('settings')}</a></div>
       <span class="ref">${esc(new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('/', '.'))}</span></div></div>
     <div class="rule"></div>
+    ${timerBanner()}
 
     <div class="spaces">
       <a class="space" href="#/maison">${icon('house')}<span><b>Notre maison</b><small>${homeStat}</small></span>${homePct !== null ? `<div class="space-bar">${bar(homePct)}</div>` : ''}</a>
@@ -496,6 +515,9 @@ function viewDashboard() {
       ${active.length ? `<div class="pstack">${active.slice(0, 6).map(projectCard).join('')}</div><button class="btn ghost new-line" data-newproj>${icon('plus')}<span>Nouveau projet</span></button>`
         : `<div class="welcome"><h3>Bienvenue dans l'atelier</h3><p>Commencez par créer un projet : un chantier, un meuble ou une commande. Vous y rangerez ensuite listes, notes et photos.</p><button class="btn primary" data-newproj>${icon('plus')}<span>Créer mon premier projet</span></button></div>`}
     </section>
+
+    ${(() => { const ot = sortTasks(openTasks()).filter((t) => t.data.prio === 'haute' || (t.data.due && daysUntil(t.data.due) <= 7)); return ot.length ? `<section class="block"><div class="block-head"><h2>Tâches à venir</h2><span class="n">${String(ot.length).padStart(2, '0')}</span><a href="#/taches" class="more">Toutes ${icon('chevron')}</a></div>
+      <div class="tasks">${ot.slice(0, 5).map((t) => taskRow(t)).join('')}</div></section>` : ''; })()}
 
     ${todos.length ? `<section class="block"><div class="block-head"><h2>À faire</h2><span class="n">${String(todos.length).padStart(2, '0')}</span></div>
       <div class="card-list">${todos.slice(0, 8).map((t) => `<div class="line todo-line"><button class="check" data-todo="${t.note.id}:${t.index}" aria-label="Fait">${icon('check')}</button><a class="line-main" href="#/n/${t.note.id}"><b>${esc(t.text)}</b><small>${esc(t.project ? itemTitle(t.project) : 'À classer')} · ${esc(itemTitle(t.note))}</small></a></div>`).join('')}</div>
@@ -518,6 +540,8 @@ function viewDashboard() {
     b.classList.add('on'); if (navigator.vibrate) navigator.vibrate(12);
     setTimeout(() => checkNoteTodo(nid, +i), 250);
   });
+  bindTasks(main(), () => route(true));
+  return bindTimer(main(), () => route(true));
 }
 
 /* =================== Projets =================== */
@@ -633,6 +657,9 @@ function viewProject(id) {
     <p class="muted small tab-hint">${esc(cur.hint)}</p>
     ${tab === 'infos' ? infos : ''}
     ${tab === 'fabrication' && !d.isTemplate ? (() => { const ts = projectToolsStat(p); return `<a class="buy-banner pm-banner" href="#/pm/${id}">${icon('tool')}<span><b>Matériel du chantier</b><small>${ts.need ? `${ts.need} outil${ts.need > 1 ? 's' : ''} choisi${ts.need > 1 ? 's' : ''} · ${ts.packed} chargé${ts.packed > 1 ? 's' : ''}${ts.need - ts.packed ? ` · il en manque ${ts.need - ts.packed}` : ' · tout est chargé'}` : 'Choisir dans « Mon matériel » ce qu\'il faut pour ce chantier'}</small>${ts.need ? `<div class="space-bar">${bar(Math.round((ts.packed / ts.need) * 100))}</div>` : ''}</span>${icon('chevron')}</a>`; })() : ''}
+    ${tab === 'infos' && !d.isTemplate ? (() => { const ot = sortTasks(openTasks(id)); return `<section class="block"><div class="block-head"><h2>Tâches</h2>${ot.length ? `<span class="n">${String(ot.length).padStart(2, '0')}</span>` : ''}<a href="#/taches?p=${id}" class="more">Toutes ${icon('chevron')}</a><button class="btn small primary" id="p-task">${icon('plus')}<span>Tâche</span></button></div>
+      ${ot.length ? `<div class="tasks">${ot.slice(0, 6).map((t) => taskRow(t, { showProject: false })).join('')}</div>${ot.length > 6 ? `<a class="muted small" href="#/taches?p=${id}">… et ${ot.length - 6} autre(s)</a>` : ''}` : '<p class="muted small">Rien à faire pour l\'instant.</p>'}</section>`; })() : ''}
+    ${tab === 'admin' && !d.isTemplate ? (() => { const t = projectTime(id); return `${timerBanner(id)}<div class="buy-banner pm-banner rc-banner"><a class="grow rc-bl" href="#/temps?p=${id}">${icon('clock')}<span><b>Temps passé · ${hm(t.mins)}${t.est ? ' / ' + hm(t.est) : ''}</b><small>${t.n ? `${t.rate ? 'Main-d\'œuvre ' + t.cost.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }) + ' · ' : ''}${t.est && t.mins > t.est ? 'estimation dépassée · ' : ''}détail par catégorie` : 'Chrono ou saisie manuelle'}</small></span></a><button class="btn small" id="p-chrono">${icon('play')}<span>Chrono</span></button></div>`; })() : ''}
     ${tab === 'admin' && !d.isTemplate ? (() => { const rc = projectReceipts(id); return `<div class="buy-banner pm-banner rc-banner"><a class="grow rc-bl" href="#/justificatifs?p=${id}">${icon('receipt')}<span><b>Justificatifs · ${euro(rc.total)}</b><small>${rc.n ? `${rc.n} justificatif${rc.n > 1 ? "s" : ""} · détail et export` : 'Aucun ticket pour ce projet'}</small></span></a><button class="btn small primary" id="p-ticket">${icon('plus')}<span>Ticket</span></button></div>`; })() : ''}
     ${tab === 'notes' ? notesBlock(id) : `<section class="block">${contentsBlock(null, id, tab, tab === 'infos' ? 'Documents' : cur.label)}</section>`}
   </div>`;
@@ -641,6 +668,10 @@ function viewProject(id) {
   seenSet(id + ':' + tab);
   $$('[data-tab]').forEach((b) => b.onclick = () => { projTab.set(id, b.dataset.tab); route(true); });
   $('#p-edit2')?.addEventListener('click', () => projectForm(p));
+  $('#p-task')?.addEventListener('click', () => taskForm(null, { project_id: id, onSave: () => route(true) }));
+  $('#p-chrono')?.addEventListener('click', async () => { await startTimer({ project_id: id }); route(true); });
+  bindTasks(main(), () => route(true));
+  const stopT = bindTimer(main(), () => route(true));
   $('#p-ticket')?.addEventListener('click', () => addReceipt({ project_id: id, parent_id: null }));
   $('#p-edit').onclick = () => projectForm(p);
   if ($('#p-status')) $('#p-status').onclick = async () => {
@@ -651,12 +682,14 @@ function viewProject(id) {
     const c = await menu(itemTitle(p), [
       { label: 'Modifier les informations', icon: 'edit', value: 'edit' },
       { label: 'Dupliquer le projet', icon: 'copy', value: 'dup' },
+      { label: 'Exporter tout le projet (ZIP)', icon: 'download', value: 'zip' },
       { label: d.isTemplate ? 'Ne plus utiliser comme modèle' : 'Enregistrer comme modèle', icon: 'template', value: 'tpl' },
       { label: d.status === 'archive' ? 'Désarchiver' : 'Archiver', icon: 'download', value: 'arch' },
       { label: 'Mettre à la corbeille', icon: 'trash', value: 'del', danger: true },
     ]);
     if (c === 'edit') projectForm(p);
     if (c === 'dup') { const n = await store.duplicate(id); location.hash = '#/p/' + n.id; }
+    if (c === 'zip') exportProject(id);
     if (c === 'tpl') {
       if (d.isTemplate) await store.update(id, {}, { isTemplate: false });
       else {
@@ -676,6 +709,7 @@ function viewProject(id) {
       toast('Projet mis à la corbeille', { action: 'Annuler', onAction: () => store.restore(id) });
     }
   };
+  return stopT;
 }
 
 function crumbs(it) {
@@ -854,11 +888,12 @@ function viewSearch() {
     res = store.list((it) => !it.data?.template).filter((it) => {
       const d = it.data || {};
       const hay = [itemTitle(it), d.category, d.room, d.supplier, d.brand, d.client, d.address, d.description, d.notes, d.caption, plainText(d.body || ''),
+        d.title, d.link, ...(d.sub || []).map((x) => x.text),
         ...(d.entries || []).map((e) => [e.text, e.ref, e.supplier, e.notes, e.material, e.dims].join(' '))].join(' ').toLowerCase();
       return hay.includes(q);
     }).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 80);
   }
-  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['sketch', 'Croquis'], ['plan', 'Plans'], ['receipt', 'Justificatifs'], ['tool', 'Mon matériel'], ['material', 'Matériaux'], ['homejob', 'Notre maison']];
+  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['sketch', 'Croquis'], ['task', 'Tâches'], ['idea', 'Idées'], ['plan', 'Plans'], ['receipt', 'Justificatifs'], ['tool', 'Mon matériel'], ['material', 'Matériaux'], ['homejob', 'Notre maison']];
   main().innerHTML = `<div class="page">
     <div class="searchbox big">${icon('search')}<input class="input" id="sq" placeholder="Rechercher partout : projet, client, note, pièce, référence…" value="${esc(searchQ)}" autofocus></div>
     ${q.length < 2 ? '<p class="muted small">Tapez au moins deux lettres.</p>' : !res.length ? '<p class="muted">Aucun résultat.</p>'
@@ -938,6 +973,9 @@ function openDrawer() {
       <p class="dr-sec">Contenus</p>
       ${link('#/notes', 'note', 'Mes notes')}
       ${link('#/listes', 'list', 'Mes listes')}
+      ${link('#/taches', 'tasks', 'Tâches')}
+      ${link('#/temps', 'clock', 'Temps de travail')}
+      ${link('#/idees', 'idea', 'Idées')}
       ${link('#/plans', 'plan', 'Mes plans')}
       ${link('#/justificatifs', 'receipt', 'Justificatifs')}
       ${link('#/photos', 'photo', 'Mes photos')}

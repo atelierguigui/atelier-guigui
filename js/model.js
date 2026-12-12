@@ -50,13 +50,16 @@ export function sectionOf(it) {
   if (/fabric|matéri|materi|pièce|piece|découp|decoup|assembl|finition|pose|outil|étape|etape|montage|livraison|chantier/.test(n)) return 'fabrication';
   if (/info|général|general|client|tâche|tache/.test(n)) return 'infos';
   if (it.kind === 'sketch' || it.kind === 'plan') return 'conception';
+  if (it.kind === 'task') return d.title?.trim() || 'Tâche';
+  if (it.kind === 'timelog') return (d.category || 'Temps') + (d.note ? ' · ' + d.note : '');
+  if (it.kind === 'idea') return d.title?.trim() || (d.link ? d.link.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : d.notes?.slice(0, 60)) || 'Idée';
   if (it.kind === 'receipt') return 'admin';
   if (it.kind === 'list') return 'fabrication';
   if (it.kind === 'photo') return 'fabrication';
   return 'infos';
 }
 
-export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo', tool: 'tool', homejob: 'house', material: 'material', sketch: 'pencil', plan: 'plan', receipt: 'receipt' };
+export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo', tool: 'tool', homejob: 'house', material: 'material', sketch: 'pencil', plan: 'plan', receipt: 'receipt', task: 'tasks', idea: 'idea', timelog: 'clock' };
 
 export function itemTitle(it) {
   if (!it) return '';
@@ -64,6 +67,9 @@ export function itemTitle(it) {
   if (it.kind === 'note') return d.title?.trim() || firstLine(d.body) || 'Note sans titre';
   if (it.kind === 'photo') return d.caption?.trim() || 'Photo du ' + fdate(it.created_at);
   if (it.kind === 'homejob') return d.title?.trim() || 'Finition';
+  if (it.kind === 'task') return d.title?.trim() || 'Tâche';
+  if (it.kind === 'timelog') return (d.category || 'Temps') + (d.note ? ' · ' + d.note : '');
+  if (it.kind === 'idea') return d.title?.trim() || (d.link ? d.link.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : d.notes?.slice(0, 60)) || 'Idée';
   if (it.kind === 'receipt') return d.supplier?.trim() || d.description?.trim() || 'Ticket du ' + fdate(d.date || it.created_at);
   if (it.kind === 'sketch') return d.title?.trim() || (d.photo ? 'Relevé du ' : 'Croquis du ') + fdate(it.created_at);
   return d.name?.trim() || 'Sans titre';
@@ -117,6 +123,9 @@ export function placeLabel(it) {
 }
 export function routeOf(it) {
   if (it.kind === 'tool') return '#/materiel';
+  if (it.kind === 'task') return '#/taches' + (it.project_id ? '?p=' + it.project_id : '');
+  if (it.kind === 'timelog') return '#/temps' + (it.project_id ? '?p=' + it.project_id : '');
+  if (it.kind === 'idea') return '#/idees' + (it.project_id ? '?p=' + it.project_id : '');
   if (it.kind === 'material') return '#/materiel?t=mat';
   if (it.kind === 'homejob') return '#/maison';
   return { project: '#/p/', folder: '#/f/', list: '#/l/', note: '#/n/', photo: '#/photo/', sketch: '#/s/', plan: '#/plan/', receipt: '#/ticket/' }[it.kind] + it.id;
@@ -137,6 +146,10 @@ export function itemRow(it, { showPlace = false, handle = false, folderOnly = fa
     meta = `<span>${esc(plainText(it.data.body).slice(0, 90))}</span>`;
   } else if (it.kind === 'photo') {
     meta = `<span>${fdate(it.created_at)}</span>`;
+  } else if (it.kind === 'task') {
+    meta = `<span>${it.data.done ? 'Faite' : 'À faire'}${it.data.due ? ' · ' + fdate(it.data.due) : ''}</span>`;
+  } else if (it.kind === 'idea') {
+    meta = `<span>${esc(it.data.category || 'Idée')}</span>`;
   } else if (it.kind === 'receipt') {
     const a = parseFloat(String(it.data.amount ?? '').replace(/\s/g, '').replace(',', '.')) || 0;
     meta = `<span>${a.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })} · ${fdate(it.data.date || it.created_at)}${it.data.file ? '' : ' · sans photo'}</span>`;
@@ -154,6 +167,7 @@ export function itemRow(it, { showPlace = false, handle = false, folderOnly = fa
   const thumb = it.kind === 'photo'
     ? `<div class="row-thumb" data-img="${esc(it.data.path)}"></div>`
     : it.kind === 'plan' && planThumb(it) ? `<div class="row-thumb" style="background-image:url('${planThumb(it)}')"></div>`
+    : it.kind === 'idea' && it.data.photo ? `<div class="row-thumb" data-img="${esc(it.data.photo)}"></div>`
     : it.kind === 'receipt' && it.data.file?.thumb ? `<div class="row-thumb" style="background-image:url('${it.data.file.thumb}')"></div>`
     : it.kind === 'sketch' && it.data.thumb ? `<div class="row-thumb" style="background-image:url('${it.data.thumb}')"></div>`
     : `<div class="row-ic k-${it.kind}">${icon(KIND_ICON[it.kind])}</div>`;
