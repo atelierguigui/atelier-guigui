@@ -10,7 +10,7 @@ import { renderList } from './list.js';
 import { renderNote } from './note.js';
 import { VERSION } from './config.js';
 import { seedTemplates, seedTools } from './seed.js';
-import { viewTools } from './tools.js';
+import { viewTools, viewProjectTools, projectToolsStat } from './tools.js';
 import { viewHome, jobs } from './home.js';
 import { shoppingItems, updateEntry, noteTodos, checkNoteTodo, alerts, autoStatus } from './auto.js';
 
@@ -186,6 +186,7 @@ const ROUTES = [
   [/^#\/listes$/, viewLists],
   [/^#\/achats$/, viewShopping],
   [/^#\/materiel$/, () => viewTools(main())],
+  [/^#\/pm\/([\w-]+)$/, (id) => viewProjectTools(main(), id, '#/p/' + id)],
   [/^#\/maison$/, () => viewHome(main())],
   [/^#\/photos(\?.*)?$/, viewPhotos],
   [/^#\/inbox$/, viewInbox],
@@ -333,7 +334,7 @@ function newListDialog(target, inbox, sec = {}) {
     const s = sheet({
       title: 'Nouvelle liste',
       body: `<label class="field"><span>Nom</span><input class="input" id="nl-name" placeholder="Ex. Pièces bibliothèque"></label>
-        <div class="field"><span>Type</span><div class="choice">${LIST_TYPES.map((t, i) => `
+        <div class="field"><span>Type</span><div class="choice">${LIST_TYPES.filter((t) => t.v !== 'outillage').map((t, i) => `
           <label class="choice-item"><input type="radio" name="nl-type" value="${t.v}" ${i === 0 ? 'checked' : ''}>
           <span>${icon(t.icon)}<b>${t.label}</b><small>${t.hint}</small></span></label>`).join('')}</div></div>
         ${tpls.length ? `<label class="field"><span>Partir d'un modèle (facultatif)</span><select class="input" id="nl-tpl"><option value="">Aucun modèle</option>${tpls.map((t) => `<option value="${t.id}">${esc(itemTitle(t))}</option>`).join('')}</select></label>` : ''}`,
@@ -604,6 +605,7 @@ function viewProject(id) {
     <nav class="ptabs">${SECTIONS.map((x) => `<button class="ptab ${x.v === tab ? 'on' : ''}" data-tab="${x.v}">${icon(x.icon)}<span>${x.label}</span>${x.v !== tab && newIn(id, x.v) ? `<em class="dot" title="Nouveau">${newIn(id, x.v)}</em>` : ''}</button>`).join('')}</nav>
     <p class="muted small tab-hint">${esc(cur.hint)}</p>
     ${tab === 'infos' ? infos : ''}
+    ${tab === 'fabrication' && !d.isTemplate ? (() => { const ts = projectToolsStat(p); return `<a class="buy-banner pm-banner" href="#/pm/${id}">${icon('tool')}<span><b>Matériel du chantier</b><small>${ts.need ? `${ts.need} outil${ts.need > 1 ? 's' : ''} choisi${ts.need > 1 ? 's' : ''} · ${ts.packed} chargé${ts.packed > 1 ? 's' : ''}${ts.need - ts.packed ? ` · il en manque ${ts.need - ts.packed}` : ' · tout est chargé'}` : 'Choisir dans « Mon matériel » ce qu\'il faut pour ce chantier'}</small>${ts.need ? `<div class="space-bar">${bar(Math.round((ts.packed / ts.need) * 100))}</div>` : ''}</span>${icon('chevron')}</a>`; })() : ''}
     ${tab === 'notes' ? notesBlock(id) : `<section class="block">${contentsBlock(null, id, tab, tab === 'infos' ? 'Documents' : cur.label)}</section>`}
   </div>`;
   ['#p-newnote', '#p-newnote2'].forEach((sel) => $(sel)?.addEventListener('click', () => createKind('note', { project_id: id, parent_id: null })));

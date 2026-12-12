@@ -1,7 +1,7 @@
 // « Mon matériel » : inventaire des outils par catégorie, et choix des outils pour un chantier.
 import { store, saveImage } from './store.js';
 import { esc, icon, $, $$, sheet, menu, promptBox, confirmBox, toast, pickFiles } from './ui.js';
-import { hydrateImages } from './model.js';
+import { hydrateImages, bar } from './model.js';
 
 const thumb = (t, cls = 'tthumb') => `<span class="${cls}" ${t.data.photo ? `data-img="${esc(t.data.photo)}"` : ''}>${t.data.photo ? '' : icon('tool')}</span>`;
 
@@ -27,7 +27,7 @@ export function viewTools(root) {
   const ql = q.trim().toLowerCase();
   root.innerHTML = `<div class="page narrow">
     <div class="page-head"><h1 class="h1">Mon matériel</h1><button class="btn primary" id="t-add">${icon('plus')}<span>Ajouter</span></button></div>
-    <p class="muted small">Tout l'outillage de l'atelier, rangé par catégorie. Pour un chantier, créez une liste « Matériel à emporter » et piochez ici des blocs entiers ou des outils un par un.</p>
+    <p class="muted small">Tout l'outillage de l'atelier, rangé par catégorie. Dans chaque projet (onglet Fabrication › Matériel du chantier), cette liste arrive telle quelle : il suffit de cocher ce qu'il faut.</p>
     <div class="toolbar"><div class="searchbox">${icon('search')}<input class="input" id="t-q" placeholder="Rechercher un outil…" value="${esc(q)}"></div></div>
     ${total ? [...groups].map(([cat, arr]) => {
       const list = ql ? arr.filter((t) => (t.data.name + ' ' + (t.data.notes || '')).toLowerCase().includes(ql)) : arr;
@@ -174,4 +174,68 @@ export function mergeTools(entries, picked) {
     out.splice(end, 0, ...add);
   }
   return out;
+}
+
+/* ---------- Matériel d'un projet : l'inventaire arrive dans le projet ---------- */
+// data.tools = { need: [toolId], packed: [toolId] } sur le projet
+let pmMode = new Map();
+export function projectToolsStat(p) {
+  const t = p.data.tools || {}; const need = (t.need || []).filter((id) => store.alive(id));
+  return { need: need.length, packed: need.filter((id) => (t.packed || []).includes(id)).length };
+}
+export function viewProjectTools(root, pid, back) {
+  const p = store.alive(pid);
+  if (!p) { root.innerHTML = '<div class="page"><div class="empty-card"><p>Projet introuvable.</p></div></div>'; return; }
+  const st = p.data.tools || { need: [], packed: [] };
+  const need = new Set((st.need || []).filter((id) => store.alive(id)));
+  const packed = new Set((st.packed || []).filter((id) => need.has(id)));
+  if (!pmMode.has(pid)) pmMode.set(pid, need.size ? 'charger' : 'choisir');
+  const mode = pmMode.get(pid);
+  const save = (n, pk) => store.update(pid, {}, { tools: { need: [...n], packed: [...pk].filter((id) => n.has(id)) } });
+  const groups = [...byCat()].filter(([, arr]) => arr.length);
+  const shown = mode === 'choisir' ? groups : groups.map(([c, arr]) => [c, arr.filter((t) => need.has(t.id))]).filter(([, arr]) => arr.length);
+  const pct = need.size ? Math.round((packed.size / need.size) * 100) : 0;
+  const isOn = (t) => (mode === 'choisir' ? need.has(t.id) : packed.has(t.id));
+
+  root.innerHTML = `<div class="page narrow">
+    <div class="page-head sub"><a class="icon-btn" href="${back}" aria-label="Retour">${icon('back')}</a>
+      <div class="grow"><p class="eyebrow">${esc(p.data.name || '')}</p><h1 class="h1">Matériel du chantier</h1></div></div>
+    <div class="seg pm-seg"><button data-m="choisir" class="${mode === 'choisir' ? 'on' : ''}">1. Choisir <small>${need.size}</small></button><button data-m="charger" class="${mode === 'charger' ? 'on' : ''}">2. À charger <small>${packed.size}/${need.size}</small></button></div>
+    <p class="muted small pm-hint">${mode === 'choisir' ? 'Cochez ce dont ce chantier a besoin : une catégorie entière ou outil par outil.' : 'Cochez au fur et à mesure du chargement. Ce qui reste décoché, c\'est ce qui manque.'}</p>
+    ${mode === 'charger' && need.size ? `<div class="prog-card"><div class="prog-top"><span class="tag">Chargé</span><b class="pct">${pct} %</b></div>${bar(pct, 'big')}<div class="prog-bot"><span>${need.size - packed.size ? `Il manque <b>${need.size - packed.size}</b> outil${need.size - packed.size > 1 ? 's' : ''}` : '<b>Tout est chargé !</b>'}</span></div></div>` : ''}
+    ${shown.length ? shown.map(([cat, arr]) => {
+      const all = arr.every(isOn); const some = arr.some(isOn);
+      return `<section class="pm-cat">
+        <div class="pm-head"><button class="check block ${all ? 'on' : some ? 'some' : ''}" data-cat="${esc(cat)}" aria-label="Tout le bloc">${icon(all || !some ? 'check' : 'minus')}</button><h3>${esc(cat)}</h3><span class="bcount">${arr.filter(isOn).length}/${arr.length}</span></div>
+        ${arr.map((t) => `<button class="pm-tool ${isOn(t) ? 'on' : ''}" data-t="${t.id}"><span class="check ${isOn(t) ? 'on' : ''}">${icon('check')}</span>${thumb(t, 'tthumb small')}<span class="pm-name">${esc(t.data.name)}</span></button>`).join('')}
+      </section>`;
+    }).join('') : mode === 'charger' ? `<div class="empty-card"><p>Aucun outil choisi pour ce chantier.</p><button class="btn primary" data-m="choisir">Choisir le matériel</button></div>`
+      : `<div class="empty-card"><p>Votre inventaire est vide.</p></div>`}
+    <button class="btn ghost new-line" id="pm-add">${icon('plus')}<span>Outil qui n'est pas dans la liste</span></button>
+    ${mode === 'choisir' && need.size ? `<button class="btn primary big pm-next" data-m="charger">${icon('chevron')}<span>Passer au chargement (${need.size})</span></button>` : ''}
+  </div>`;
+  hydrateImages(root);
+  $$('[data-m]', root).forEach((b) => b.onclick = () => { pmMode.set(pid, b.dataset.m); viewProjectTools(root, pid, back); });
+  $$('[data-t]', root).forEach((b) => b.onclick = () => {
+    const id = b.dataset.t;
+    if (mode === 'choisir') { need.has(id) ? need.delete(id) : need.add(id); } else { packed.has(id) ? packed.delete(id) : packed.add(id); }
+    if (navigator.vibrate) navigator.vibrate(10);
+    save(need, packed);
+  });
+  $$('[data-cat]', root).forEach((b) => b.onclick = () => {
+    const arr = (shown.find(([c]) => c === b.dataset.cat) || [, []])[1];
+    const target = mode === 'choisir' ? need : packed;
+    const all = arr.every((t) => target.has(t.id));
+    arr.forEach((t) => (all ? target.delete(t.id) : target.add(t.id)));
+    if (navigator.vibrate) navigator.vibrate(18);
+    save(need, packed);
+  });
+  $('#pm-add', root).onclick = async () => {
+    const name = await promptBox('Nouvel outil', { placeholder: 'Ex. Raboteuse' });
+    if (!name) return;
+    const cat = await menu('Catégorie', [...new Set([...categories(), ...DEFAULT_CATS])].map((c) => ({ label: c, icon: 'folder', value: c })));
+    const t = await store.create('tool', { data: { name, category: cat || 'Sans catégorie', notes: '' } });
+    need.add(t.id); await save(need, packed);
+    toast(`« ${name} » ajouté au chantier et à « Mon matériel »`);
+  };
 }

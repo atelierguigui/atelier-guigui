@@ -750,3 +750,21 @@ body { background-color: var(--bg); background-image: linear-gradient(var(--grid
 .tp-tool { padding-left: 46px !important; }
 .trow { width: 100%; justify-content: flex-start !important; text-align: left; }
 .tcat-head .n { order: 0; }
+/* matériel du chantier */
+.pm-banner { margin-top: 12px; }
+.pm-banner .space-bar { margin-top: 6px; max-width: 260px; }
+.pm-seg { display: grid !important; grid-template-columns: 1fr 1fr; width: 100%; margin-bottom: 8px; }
+.pm-seg button { justify-content: center; }
+.pm-seg small { font: 600 12px var(--body); opacity: .8; margin-left: 4px; }
+.pm-hint { margin: 0 2px 12px; }
+.pm-cat { margin-bottom: 14px; background: var(--surface); border: 1.5px solid var(--ink); }
+.pm-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 2px solid var(--ink); }
+.pm-head h3 { flex: 1; margin: 0; font: 700 18px var(--head); text-transform: uppercase; letter-spacing: .05em; }
+.pm-head .check { width: 40px; height: 40px; }
+.check.some { background: var(--red-soft); border-color: var(--red); color: var(--red); }
+.pm-tool { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+.pm-tool:last-child { border-bottom: 0; }
+.pm-tool .check { width: 34px; height: 34px; flex: none; }
+.pm-tool .check .ic { width: 22px; height: 22px; }
+.pm-name { flex: 1; font-weight: 500; font-size: 15.5px; }
+.pm-next { margin-top: 10px; }
