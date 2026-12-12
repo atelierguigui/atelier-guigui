@@ -450,7 +450,7 @@ function viewDashboard() {
   const today = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   main().innerHTML = `<div class="page dash">
-    <div class="dash-head"><h1 class="dash-title">Atelier<br><em>Guigui</em></h1><div class="dash-side">
+    <div class="dash-head"><button class="dash-menu" id="open-drawer" aria-label="Ouvrir le menu"><span class="burger">${icon('menu')}</span><h1 class="dash-title">Atelier<br><em>Guigui</em></h1></button><div class="dash-side">
       <div class="dash-tools"><span class="sync" id="sync" title=""></span><a class="mini-btn" href="#/recherche" aria-label="Rechercher">${icon('search')}</a><a class="mini-btn" href="#/reglages" aria-label="Réglages">${icon('settings')}</a></div>
       <span class="ref">${esc(new Date().toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('/', '.'))}</span></div></div>
     <div class="rule"></div>
@@ -484,6 +484,7 @@ function viewDashboard() {
   </div>`;
   $$('[data-newproj]').forEach((b) => b.onclick = () => projectForm());
   renderSync(status);
+  $('#open-drawer').onclick = openDrawer;
   $$('[data-todo]').forEach((b) => b.onclick = async () => {
     const [nid, i] = b.dataset.todo.split(':');
     b.classList.add('on'); if (navigator.vibrate) navigator.vibrate(12);
@@ -824,6 +825,63 @@ function viewSearch() {
 }
 
 /* =================== Réglages et corbeille =================== */
+function exportData() {
+  const blob = new Blob([JSON.stringify({ app: 'Atelier Guigui', exported: new Date().toISOString(), items: store.exportAll() }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `atelier-guigui-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+}
+
+/* =================== Menu latéral =================== */
+function openDrawer() {
+  if (document.querySelector('.drawer-wrap')) return;
+  const inbox = store.list((it) => it.data?.inbox).length;
+  const buy = shoppingItems().length;
+  const theme = document.documentElement.dataset.theme;
+  const h = location.hash || '#/';
+  const link = (r, ic, label, badge) => `<a class="dr-link ${h === r ? 'on' : ''}" href="${r}">${icon(ic)}<span>${label}</span>${badge ? `<em>${badge}</em>` : ''}</a>`;
+  const wrap = document.createElement('div');
+  wrap.className = 'drawer-wrap';
+  wrap.innerHTML = `<aside class="drawer" role="dialog" aria-label="Menu">
+    <div class="dr-head"><img src="icons/icon-192.png" alt=""><span>Atelier <b>Guigui</b></span><button class="icon-btn" data-close aria-label="Fermer">${icon('close')}</button></div>
+    <button class="btn primary dr-new" id="dr-new">${icon('plus')}<span>Créer</span></button>
+    <nav>
+      <p class="dr-sec">Atelier</p>
+      ${link('#/', 'home', 'Accueil')}
+      ${link('#/projets', 'projects', 'Mes projets')}
+      ${link('#/maison', 'house', 'Notre maison')}
+      ${link('#/materiel', 'tool', 'Mon matériel')}
+      ${link('#/achats', 'cart', 'Courses', buy)}
+      <p class="dr-sec">Contenus</p>
+      ${link('#/notes', 'note', 'Mes notes')}
+      ${link('#/listes', 'list', 'Mes listes')}
+      ${link('#/photos', 'photo', 'Mes photos')}
+      ${link('#/inbox', 'inbox', 'À classer', inbox)}
+      ${link('#/recherche', 'search', 'Recherche')}
+      <p class="dr-sec">Organisation</p>
+      <a class="dr-link" href="#/projets" data-models>${icon('template')}<span>Modèles de projets</span></a>
+      ${link('#/modeles', 'list', 'Modèles de listes')}
+      ${link('#/corbeille', 'trash', 'Corbeille', store.trash().length || '')}
+      <p class="dr-sec">Application</p>
+      ${link('#/reglages', 'settings', 'Réglages')}
+      <button class="dr-link" id="dr-theme">${icon(theme === 'dark' ? 'sun' : 'moon')}<span>${theme === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre'}</span></button>
+      <button class="dr-link" id="dr-sync">${icon(status.online ? 'cloud' : 'cloudOff')}<span>Synchroniser maintenant</span><small>${status.pending ? status.pending + ' en attente' : status.online ? 'À jour' : 'Hors ligne'}</small></button>
+      <button class="dr-link" id="dr-export">${icon('download')}<span>Sauvegarder mes données</span></button>
+    </nav>
+    <p class="dr-foot">${esc(status.user?.email || '')}<br>Version ${VERSION}</p>
+  </aside>`;
+  document.body.appendChild(wrap);
+  requestAnimationFrame(() => wrap.classList.add('in'));
+  const close = () => { wrap.classList.remove('in'); setTimeout(() => wrap.remove(), 220); document.removeEventListener('keydown', esc_); };
+  const esc_ = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', esc_);
+  wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('[data-close]') || e.target.closest('a.dr-link')) close(); });
+  wrap.querySelector('[data-models]').addEventListener('click', () => { projFilter = 'modeles'; });
+  wrap.querySelector('#dr-new').onclick = () => { close(); setTimeout(() => quickCreate(), 230); };
+  wrap.querySelector('#dr-theme').onclick = () => { localStorage.setItem('theme', theme === 'dark' ? 'light' : 'dark'); applyTheme(); close(); route(true); };
+  wrap.querySelector('#dr-sync').onclick = async () => { close(); await sync(); toast(status.error ? 'Synchronisation impossible pour l\'instant' : 'Tout est synchronisé'); };
+  wrap.querySelector('#dr-export').onclick = () => { close(); exportData(); };
+}
+
 function viewSettings() {
   const theme = document.documentElement.dataset.theme;
   const s = status;
@@ -849,11 +907,7 @@ function viewSettings() {
   </div>`;
   $$('[data-theme]').forEach((b) => b.onclick = () => { localStorage.setItem('theme', b.dataset.theme); applyTheme(); route(true); });
   $('#sync-now').onclick = async () => { await sync(); toast(status.error ? 'Échec : ' + status.error : 'Synchronisé'); route(true); };
-  $('#export').onclick = () => {
-    const blob = new Blob([JSON.stringify({ app: 'Atelier Guigui', exported: new Date().toISOString(), items: store.exportAll() }, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `atelier-guigui-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; a.click();
-  };
+  $('#export').onclick = exportData;
   $('#logout').onclick = async () => {
     if (status.pending && !await confirmBox(`${status.pending} modification(s) ne sont pas encore envoyées et seront perdues. Se déconnecter quand même ?`, { ok: 'Se déconnecter', danger: true })) return;
     if (DEMO) return;

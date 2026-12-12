@@ -59,6 +59,7 @@ const P = {
   template: '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M3.5 9h17M9 9v11.5"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.1"/>',
   tool: '<path d="M14.5 6.5a4 4 0 0 1 5-5l-2.6 2.6.4 2.1 2.1.4 2.6-2.6a4 4 0 0 1-5 5L8.6 20.4a2 2 0 0 1-2.8-2.8z"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h10"/>',
   cart: '<path d="M2.5 4h2.6l2.3 10.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.4-1.1L20.6 7.5H6"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>',
   house: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><rect x="9.5" y="13" width="5" height="8"/>',
   user: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',

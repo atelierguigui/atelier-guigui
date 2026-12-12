@@ -811,3 +811,26 @@ em[data-count] { left: calc(50% + 4px); }
 .jf-add .qty { width: 64px; flex: none; text-align: center; }
 .to-buy { color: var(--red) !important; display: inline-flex; align-items: center; gap: 4px; }
 .to-buy .ic { width: 13px; height: 13px; }
+/* ===== menu latéral ===== */
+.dash-menu { display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 0; }
+.burger { width: 40px; height: 40px; margin-top: 4px; display: grid; place-items: center; border: 1.5px solid var(--ink); background: var(--surface); flex: none; }
+.burger .ic { width: 22px; height: 22px; }
+@media (min-width: 960px) { .burger { display: none; } .dash-menu { pointer-events: none; } }
+.drawer-wrap { position: fixed; inset: 0; z-index: 150; background: rgba(0,0,0,0); transition: background .2s; }
+.drawer-wrap.in { background: rgba(0,0,0,.5); }
+.drawer { position: absolute; left: 0; top: 0; bottom: 0; width: min(310px, 86vw); display: flex; flex-direction: column; background: var(--surface); border-right: 2px solid var(--ink); transform: translateX(-100%); transition: transform .22s ease-out; padding: calc(10px + var(--safe-t)) 10px calc(10px + var(--safe-b)); overflow-y: auto; }
+.drawer-wrap.in .drawer { transform: none; }
+.dr-head { display: flex; align-items: center; gap: 10px; padding: 4px 4px 12px; font: 700 20px var(--head); text-transform: uppercase; letter-spacing: .05em; }
+.dr-head img { width: 34px; height: 34px; }
+.dr-head span { flex: 1; }
+.dr-head b { color: var(--red); }
+.dr-new { margin: 0 4px 6px; }
+.dr-sec { margin: 14px 10px 4px; font: 600 11.5px var(--head); text-transform: uppercase; letter-spacing: .12em; color: var(--faint); }
+.dr-link { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 46px; padding: 0 10px; text-align: left; font-weight: 500; font-size: 15.5px; color: var(--text); }
+.dr-link .ic { color: var(--muted); }
+.dr-link.on { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--red); }
+.dr-link.on .ic { color: var(--red); }
+.dr-link span { flex: 1; }
+.dr-link em { font-style: normal; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--red); color: #fff; font: 700 11px/20px var(--body); text-align: center; }
+.dr-link small { color: var(--muted); font-size: 12px; }
+.dr-foot { margin: auto 10px 0; padding-top: 16px; color: var(--faint); font-size: 12px; }
