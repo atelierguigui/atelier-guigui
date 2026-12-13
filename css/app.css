@@ -1013,3 +1013,19 @@ body.sketch-on #main { padding: 0 !important; }
 .jf-thumb-x .ic { width: 14px; height: 14px; }
 .qp-file { width: 100%; margin: 4px 0 10px; }
 .qp-file[hidden] { display: none; }
+
+/* Temps : étapes */
+.tl-name { display: inline-flex; align-items: center; gap: 6px; color: #fff; font-weight: 600; font-size: 15px; padding: 2px 0; text-align: left; }
+.tl-name .ic { width: 14px; height: 14px; opacity: .7; }
+.tl-steps { margin-top: 8px; flex-wrap: wrap; }
+.tl-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tl-table th { text-align: left; font: 600 12px var(--head); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 4px; border-bottom: 1.5px solid var(--ink); }
+.tl-table td { padding: 9px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tl-table td:first-child { font-weight: 500; }
+.tl-table tfoot td { font-weight: 700; border-top: 1.5px solid var(--ink); border-bottom: 0; }
+.tl-table .ok { color: #2f7d4a; font-weight: 600; }
+.tl-table .tl-mini { width: 40px; vertical-align: middle; }
+.es-row { gap: 6px; align-items: center; }
+.es-row .input { min-width: 0; }
+.es-row .qty, .es-add .qty { width: 64px; flex: 0 0 64px; }
+.tl-table td:not(:first-child):not(:last-child), .tl-table th { white-space: nowrap; }
