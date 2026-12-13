@@ -30,13 +30,56 @@ export async function startTimer({ project_id = null } = {}) {
   if (r) { toast('Un chrono tourne déjà'); return; }
   const v = await pickCat('Démarrer le chrono', project_id);
   if (!v) return;
+  if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch {} }
   await store.create('timelog', { project_id: v.project_id, data: { running: true, start: new Date().toISOString(), date: today(), category: v.category, note: '' } });
   toast('Chrono démarré');
+  timerNotif(true);
+}
+
+/* ---------- Notification épinglée du chrono (avec bouton « Arrêter ») ---------- */
+let notifFor = null;
+export async function timerNotif(force = false) {
+  try {
+    if (!('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const r = running();
+    if (!force && (r?.id || null) === notifFor) return;
+    notifFor = r?.id || null;
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return;
+    const old = await reg.getNotifications({ tag: 'chrono' });
+    if (!r) { old.forEach((n) => { if (!n.data?.done) n.close(); }); return; }
+    if (!force && old.some((n) => n.data?.id === r.id)) return;
+    const start = new Date(r.data.start);
+    const proj = r.project_id ? itemTitle(store.get(r.project_id)) : '';
+    await reg.showNotification(`Chrono en cours · ${r.data.category || 'Temps'}`, {
+      body: `${proj ? proj + ' · ' : ''}démarré à ${start.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`,
+      tag: 'chrono', renotify: false, silent: true, requireInteraction: true,
+      timestamp: start.getTime(), icon: 'icons/icon-192.png',
+      actions: [{ action: 'stop', title: 'Arrêter le chrono' }],
+      data: { id: r.id },
+    });
+  } catch {}
+}
+export function watchTimerNotif() {
+  if (!('serviceWorker' in navigator)) return;
+  // le chrono a été arrêté depuis la notification : on reprend la version enregistrée
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type === 'item') store.reloadFromDisk(e.data.id);
+    if (e.data?.type === 'go') location.hash = e.data.hash;
+  });
+  store.subscribe(() => timerNotif());
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible') return;
+    const r = running(); if (r) await store.reloadFromDisk(r.id);
+    timerNotif(true);
+  });
+  timerNotif(true);
 }
 export async function stopTimer() {
   const r = running(); if (!r) return;
   const minutes = Math.max(1, minsOf(r));
   await store.update(r.id, {}, { running: false, minutes, end: new Date().toISOString() });
+  timerNotif(true);
   toast(`${hm(minutes)} enregistrées`, { action: 'Ajouter une note', onAction: async () => { const n = await promptBox('Note sur ce temps', { placeholder: 'Ex. Montage des caissons' }); if (n) store.update(r.id, {}, { note: n }); } });
 }
 function catSelect(cur) {

@@ -11,7 +11,7 @@ import { renderNote } from './note.js';
 import { renderSketch } from './sketch.js';
 import { viewPlans, renderPlan, addPlans } from './plans.js';
 import { viewTasks, taskForm, taskRow, bindTasks, openTasks, sortTasks } from './tasks.js';
-import { viewTime, startTimer, timeForm, timerBanner, bindTimer, projectTime, hm } from './timelog.js';
+import { viewTime, startTimer, timeForm, timerBanner, bindTimer, projectTime, hm, watchTimerNotif } from './timelog.js';
 import { viewIdeas, addIdea } from './ideas.js';
 import { exportProject } from './exports.js';
 import { viewReceipts, renderReceipt, addReceipt, projectReceipts, euro } from './receipts.js';
@@ -148,6 +148,7 @@ function startApp() {
   route();
   updateCounts();
   quickAction();
+  watchTimerNotif();
   store.normalize();
   setTimeout(() => store.normalize(), 6000);
   // modèles de départ : seulement une fois les données du compte reçues (jamais en double)

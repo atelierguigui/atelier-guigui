@@ -90,6 +90,13 @@ function countPending() {
 export const store = {
   subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   get: (id) => items.get(id),
+  // reprend un élément modifié hors de l'appli (ex. chrono arrêté depuis la notification)
+  async reloadFromDisk(id) {
+    const disk = await idb.get('items', id);
+    const mem = items.get(id);
+    if (!disk || (mem && (mem._ts || 0) >= (disk._ts || 0))) return;
+    items.set(id, disk); countPending(); notify(); schedulePush();
+  },
   alive: (id) => { const it = items.get(id); return it && !it.deleted_at ? it : null; },
   list(filter = () => true) {
     const out = [];
