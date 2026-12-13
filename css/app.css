@@ -1004,3 +1004,12 @@ body.sketch-on #main { padding: 0 !important; }
 .create-tile { padding: 10px 8px !important; min-height: 0 !important; }
 .create-tile b { font-size: 14px !important; }
 @media (max-width: 600px) { .create-tile small { display: none; } .create-tile { align-items: center; text-align: center; } }
+
+/* Finition : autres photos */
+.jf-more { display: flex; gap: 8px; overflow-x: auto; margin: -6px 0 14px; padding-bottom: 2px; }
+.jf-more[hidden] { display: none; }
+.jf-thumb { position: relative; flex: 0 0 auto; width: 76px; height: 76px; background: var(--surface-2) center / cover no-repeat; border: 1.5px solid var(--ink); cursor: pointer; }
+.jf-thumb-x { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; display: grid; place-items: center; background: var(--glass); border-radius: 50%; }
+.jf-thumb-x .ic { width: 14px; height: 14px; }
+.qp-file { width: 100%; margin: 4px 0 10px; }
+.qp-file[hidden] { display: none; }

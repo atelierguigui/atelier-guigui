@@ -360,7 +360,7 @@ async function addPhotos(target, inbox, { capture, sec = {} } = {}) {
     toast(created.length > 1 ? `${created.length} photos dans « À classer »` : 'Photo dans « À classer »', {
       action: 'Ranger', ms: 7000,
       onAction: async () => {
-        const d = await pickDestination(created[0]);
+        const d = await pickDestination(created[0], { extra: created.slice(1) });
         if (d) { for (const c of created) await store.move(c.id, d); toast(created.length > 1 ? 'Photos rangées' : 'Photo rangée'); }
       },
     });
@@ -861,7 +861,11 @@ function viewPhoto(id) {
     const it = await store.create('sketch', { parent_id: ph.parent_id, project_id: ph.project_id, data: { title: ph.data.caption || '', bg: 'photo', photo: ph.data.path, sourcePhoto: id, strokes: [], inbox: !ph.project_id, ...(ph.project_id && !ph.parent_id ? { section: 'conception' } : {}) } });
     location.hash = '#/s/' + it.id;
   };
-  $('#pmove').onclick = async () => { const d = await pickDestination(ph); if (d) { await store.move(id, d); toast('Photo rangée'); current.live = true; route(true); } };
+  $('#pmove').onclick = async () => {
+    const d = await pickDestination(ph);
+    if (!store.get(id)) return back('#/photos'); // ajoutée à une finition ou une note
+    if (d) { await store.move(id, d); toast('Photo rangée'); current.live = true; route(true); }
+  };
 }
 
 function viewInbox() {
@@ -920,13 +924,14 @@ function quickAction() {
   history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash);
   if (action === 'note') return createKind('note', null);
   if (action !== 'photo') return;
-  let count = 0;
+  let count = 0, pending = [];
   const wrap = document.createElement('div');
   wrap.className = 'qp-wrap';
   wrap.innerHTML = `<div class="qp">
     <p class="eyebrow">Photo rapide · va dans « À classer »</p>
     <button class="qp-shot" id="qp-cam">${icon('camera')}<span>Prendre la photo</span></button>
     <p class="qp-count" id="qp-n"></p>
+    <button class="btn primary qp-file" id="qp-file" hidden>${icon('move')}<span>Ranger…</span></button>
     <div class="qp-actions"><button class="btn ghost" id="qp-lib">${icon('image')}<span>Galerie</span></button><button class="btn" id="qp-done">${icon('check')}<span>Terminé</span></button></div>
   </div>`;
   document.body.appendChild(wrap);
@@ -935,18 +940,33 @@ function quickAction() {
     if (files.length) wrap.querySelector('#qp-n').textContent = 'Enregistrement…';
     for (const f of files) {
       const path = await saveImage(f);
-      await store.create('photo', { data: { path, caption: '', inbox: true } });
+      pending.push(await store.create('photo', { data: { path, caption: '', inbox: true } }));
       count++;
     }
     if (files.length && wrap.isConnected) {
-      wrap.querySelector('#qp-n').textContent = `${count} photo${count > 1 ? 's' : ''} dans « À classer »`;
+      showCount();
       wrap.querySelector('#qp-cam span').textContent = 'Encore une photo';
       if (navigator.vibrate) navigator.vibrate(15);
     }
   };
+  // « Ranger… » : les photos qu'on vient de prendre (pas encore rangées) vont dans une finition, une note ou un projet
+  function showCount() {
+    pending = pending.filter((p) => store.get(p.id)?.data?.inbox);
+    const n = pending.length;
+    wrap.querySelector('#qp-n').textContent = n ? `${n} photo${n > 1 ? 's' : ''} dans « À classer »` : (count ? 'Photos rangées' : '');
+    const fb = wrap.querySelector('#qp-file');
+    fb.hidden = !n;
+    fb.querySelector('span').textContent = n > 1 ? `Ranger ces ${n} photos…` : 'Ranger cette photo…';
+  }
+  $('#qp-file').onclick = async () => {
+    if (!pending.length) return;
+    const d = await pickDestination(pending[0], { extra: pending.slice(1) });
+    if (d) { for (const p of pending) await store.move(p.id, d); toast(pending.length > 1 ? 'Photos rangées' : 'Photo rangée'); }
+    if (wrap.isConnected) showCount();
+  };
   $('#qp-cam').onclick = () => take(true);
   $('#qp-lib').onclick = () => take(false);
-  $('#qp-done').onclick = () => { wrap.remove(); location.hash = count ? '#/inbox' : '#/'; };
+  $('#qp-done').onclick = () => { wrap.remove(); location.hash = pending.some((p) => store.get(p.id)?.data?.inbox) ? '#/inbox' : '#/'; };
 }
 
 /* =================== Menu latéral =================== */

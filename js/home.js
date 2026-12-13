@@ -65,7 +65,7 @@ function card(j) {
   const d = j.data;
   const img = d.done && d.after ? d.after : d.photo;
   return `<article class="hcard ${d.done ? 'done' : ''}" data-job="${j.id}">
-    <div class="hcard-img" data-img="${esc(img || '')}">${img ? '' : icon('photo')}${d.done && d.after ? '<span class="after-tag">Après</span>' : ''}</div>
+    <div class="hcard-img" data-img="${esc(img || '')}">${img ? '' : icon('photo')}${d.done && d.after ? '<span class="after-tag">Après</span>' : (d.photos || []).length ? `<span class="after-tag">+${d.photos.length} photo${d.photos.length > 1 ? 's' : ''}</span>` : ''}</div>
     <div class="hcard-body">
       <div class="hcard-text">${d.room ? `<small>${esc(d.room)}</small>` : ''}<b>${esc(d.title)}</b>${d.done && d.doneAt ? `<small class="ok">Fait le ${fdate(d.doneAt)}</small>` : ''}
         ${(d.buy || []).some((x) => !x.done) ? `<small class="to-buy">${icon('cart', 'tiny')} ${(d.buy || []).filter((x) => !x.done).length} à acheter</small>` : ''}
@@ -83,12 +83,14 @@ function roomOptions(cur) {
 export function jobForm(job, { prefill = {}, onSave } = {}) {
   const d = job?.data || { title: '', room: room || '', notes: '', photo: null, done: false, ...prefill };
   let photo = d.photo || null, after = d.after || null;
+  let photos = [...(d.photos || [])];
   let steps = (d.steps || []).map((x) => ({ ...x }));
   let buy = (d.buy || []).map((x) => ({ ...x }));
   let progress = +d.progress || 0;
   sheet({
     title: job ? 'Finition' : 'Nouvelle finition',
     body: `<div class="cover-pick ${photo ? '' : 'empty'}" id="jf-ph" data-img="${esc(photo || '')}"><button type="button" class="btn ghost small" id="jf-ph-btn">${icon('camera')}<span>${photo ? 'Changer la photo' : 'Ajouter une photo'}</span></button></div>
+      <div class="jf-more" id="jf-more"></div>
       <label class="field"><span>À faire</span><input class="input" id="jf-title" value="${esc(d.title)}" placeholder="Ex. Coller la plinthe du couloir"></label>
       <label class="field"><span>Pièce</span><select class="input" id="jf-room">${roomOptions(d.room)}</select></label>
       <div class="field"><span>Avancement</span>
@@ -116,6 +118,21 @@ export function jobForm(job, { prefill = {}, onSave } = {}) {
         box.querySelectorAll('[data-sx]').forEach((b) => b.onclick = () => { steps.splice(+b.dataset.sx, 1); drawSteps(); });
       };
       drawSteps();
+      // autres photos de la finition (ajoutées depuis « Ranger ») : toucher = mettre en grand, croix = retirer
+      const drawMore = () => {
+        const box = el.querySelector('#jf-more');
+        box.innerHTML = photos.map((p, i) => `<div class="jf-thumb" data-img="${esc(p)}" data-pm="${i}"><button type="button" class="jf-thumb-x" data-px="${i}" aria-label="Retirer">${icon('close')}</button></div>`).join('');
+        box.hidden = !photos.length;
+        hydrateImages(box);
+        box.querySelectorAll('[data-pm]').forEach((b) => b.onclick = (e) => {
+          const i = +b.dataset.pm;
+          if (e.target.closest('[data-px]')) { photos.splice(i, 1); drawMore(); return; }
+          const cur = photo; photo = photos[i]; if (cur) photos[i] = cur; else photos.splice(i, 1);
+          const cov = el.querySelector('#jf-ph'); cov.classList.remove('empty'); cov.dataset.img = photo; delete cov.dataset.loaded; hydrateImages(el);
+          drawMore();
+        });
+      };
+      drawMore();
       const drawBuy = () => {
         const box = el.querySelector('#jf-buy');
         box.innerHTML = buy.map((x, i) => `<div class="jf-step ${x.done ? 'done' : ''}"><button type="button" class="check ${x.done ? 'on' : ''}" data-bi="${i}" aria-label="Acheté">${icon('check')}</button><button type="button" class="jf-buyinfo" data-bw="${i}"><span>${x.qty ? `<b>${esc(x.qty)} ×</b> ` : ''}${esc(x.text)}</span><small>${esc([x.supplier, x.price ? x.price + ' €' : ''].filter(Boolean).join(' · ')) || '+ fournisseur, lien'}</small></button><button type="button" class="icon-btn dim" data-bx="${i}" aria-label="Retirer">${icon('close')}</button></div>`).join('');
@@ -154,7 +171,7 @@ export function jobForm(job, { prefill = {}, onSave } = {}) {
         const finished = allDone && !d.done;
         const pendingBuy = el.querySelector('#jf-bt').value.trim();
         if (pendingBuy) buy.push({ id: crypto.randomUUID(), text: pendingBuy, qty: el.querySelector('#jf-bq').value.trim(), done: false });
-        const data = { ...d, title, room: sel.value === '__new' ? '' : sel.value, notes: el.querySelector('#jf-notes').value.trim(), photo, after, steps, progress, buy,
+        const data = { ...d, title, room: sel.value === '__new' ? '' : sel.value, notes: el.querySelector('#jf-notes').value.trim(), photo, photos, after, steps, progress, buy,
           done: allDone ? true : (steps.length || progress < 100 ? false : d.done), doneAt: allDone ? (d.doneAt || new Date().toISOString()) : null };
         if (finished) toast('Terminé ! Bravo.');
         if (job) await store.setData(job.id, data); else await store.create('homejob', { data });

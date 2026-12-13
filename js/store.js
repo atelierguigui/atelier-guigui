@@ -242,6 +242,8 @@ function collectPaths(it) {
   const p = [];
   if (it.data?.path) p.push(it.data.path);
   if (it.data?.cover) p.push(it.data.cover);
+  for (const k of ['photo', 'after']) if (typeof it.data?.[k] === 'string') p.push(it.data[k]);
+  if (Array.isArray(it.data?.photos)) p.push(...it.data.photos);
   const html = it.data?.body || '';
   html.replace(/data-path="([^"]+)"/g, (_, x) => p.push(x));
   return p;

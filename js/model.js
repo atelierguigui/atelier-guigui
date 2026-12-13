@@ -241,7 +241,7 @@ export async function saveListTemplate(list) {
 }
 
 /* ---------- Choisir un emplacement ---------- */
-export function pickDestination(moving) {
+export function pickDestination(moving, { extra = [] } = {}) {
   const blocked = new Set(moving ? [moving.id, ...store.descendantsAll(moving.id).map((d) => d.id)] : []);
   const subFolders = (parentId, projectId) => store.children(parentId, projectId).filter((c) => c.kind === 'folder' && !blocked.has(c.id));
   // un niveau = une ligne ; la flèche déplie ce qu'il y a dedans
@@ -258,13 +258,27 @@ export function pickDestination(moving) {
   const projects = store.byKind('project').filter((p) => !p.data.isTemplate && p.data.status !== 'archive')
     .sort((a, b) => (a.data.status === 'termine') - (b.data.status === 'termine') || b.updated_at.localeCompare(a.updated_at));
   const convertible = moving && ['photo', 'note'].includes(moving.kind);
+  // une photo peut aussi rejoindre une finition ou une note déjà écrite (au lieu d'en créer une deuxième)
+  const isPhoto = moving?.kind === 'photo';
+  const openJobs = isPhoto ? store.byKind('homejob').filter((j) => !j.data.done).sort((a, b) => b.updated_at.localeCompare(a.updated_at)) : [];
+  const notes = isPhoto ? store.byKind('note').filter((n) => !n.data.template).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 40) : [];
+  const toggle = (n) => `<button class="dtoggle" aria-label="Voir la liste"><small>${n}</small>${icon('down')}</button>`;
+  const attachRow = (it, sub) => `<div class="drow" style="--d:1"><button class="dpick" data-attach="${it.id}">${icon(it.kind === 'note' ? 'note' : 'plus')}<span>${esc(itemTitle(it))}${sub ? `<small>${esc(sub)}</small>` : ''}</span></button></div>`;
   const body = `<div class="dest-list">
     <div class="drow"><button class="dpick" data-inbox="1">${icon('inbox')}<span>À classer</span></button></div>
     ${convertible ? `<div class="dest-sep">Espaces</div>
-      <div class="drow"><button class="dpick strong" data-special="home">${icon('house')}<span>Notre maison<small>En faire une finition à faire</small></span></button></div>
+      <div class="dnode">
+        <div class="drow"><button class="dpick strong" data-special="home">${icon('house')}<span>Notre maison<small>${openJobs.length ? 'Nouvelle finition · ou flèche : ajouter à une finition existante' : 'En faire une finition à faire'}</small></span></button>${openJobs.length ? toggle(openJobs.length) : ''}</div>
+        ${openJobs.length ? `<div class="dkids" hidden>${openJobs.map((j) => attachRow(j, ['Ajouter la photo', j.data.room].filter(Boolean).join(' · '))).join('')}</div>` : ''}
+      </div>
       <div class="drow"><button class="dpick strong" data-special="tool">${icon('tool')}<span>Mon matériel<small>Un outil que j'ai</small></span></button></div>
       <div class="drow"><button class="dpick strong" data-special="toolwish">${icon('cart')}<span>Matériel à acheter<small>Une machine à acheter plus tard</small></span></button></div>
       <div class="drow"><button class="dpick strong" data-special="mat">${icon('material')}<span>Matériaux<small>Une idée, un matériau repéré</small></span></button></div>` : ''}
+    ${notes.length ? `<div class="dest-sep">Notes</div>
+      <div class="dnode">
+        <div class="drow"><button class="dpick strong dopen">${icon('note')}<span>Ajouter à une note<small>La photo s'ajoute à la fin du texte</small></span></button>${toggle(notes.length)}</div>
+        <div class="dkids" hidden>${notes.map((n) => attachRow(n, placeLabel(n))).join('')}</div>
+      </div>` : ''}
     ${projects.length ? '<div class="dest-sep">Projets</div>' : '<p class="muted small">Aucun projet pour l\'instant.</p>'}
     ${projects.map((p) => node(p, p.id, 0)).join('')}
   </div>`;
@@ -277,9 +291,11 @@ export function pickDestination(moving) {
           const kids = t.closest('.dnode').querySelector(':scope > .dkids');
           kids.hidden = !kids.hidden; t.classList.toggle('open', !kids.hidden);
         });
-        el.querySelectorAll('.dpick').forEach((b) => b.onclick = async () => {
+        el.querySelectorAll('.dopen').forEach((b) => b.onclick = () => b.closest('.drow').querySelector('.dtoggle').click());
+        el.querySelectorAll('.dpick:not(.dopen)').forEach((b) => b.onclick = async () => {
           done = true; api.close();
-          if (b.dataset.inbox) { await store.move(moving.id, { parent_id: null, project_id: null }); resolve(null); }
+          if (b.dataset.attach) { await attachPhotos([moving, ...extra], store.get(b.dataset.attach)); resolve(null); }
+          else if (b.dataset.inbox) { await store.move(moving.id, { parent_id: null, project_id: null }); resolve(null); }
           else if (b.dataset.special) { setTimeout(() => convertTo(moving, b.dataset.special), 230); resolve(null); }
           else resolve({ parent_id: b.dataset.p || null, project_id: b.dataset.proj || null });
         });
@@ -287,6 +303,24 @@ export function pickDestination(moving) {
     });
     s.onClose = () => { if (!done) resolve(null); };
   });
+}
+
+// Ajoute des photos à une finition ou à une note existante : une seule fiche au lieu de deux
+export async function attachPhotos(photos, target) {
+  photos = photos.filter(Boolean);
+  if (!target || !photos.length) return;
+  const paths = photos.map((p) => p.data.path).filter(Boolean);
+  if (target.kind === 'homejob') {
+    let photo = target.data.photo || null;
+    const more = [...(target.data.photos || [])];
+    for (const p of paths) { if (!photo) photo = p; else more.push(p); }
+    await store.update(target.id, {}, { photo, photos: more });
+  } else if (target.kind === 'note') {
+    const add = paths.map((p) => `<div class="n-img"><img data-path="${esc(p)}" alt=""></div><div><br></div>`).join('');
+    await store.update(target.id, {}, { body: (target.data.body || '') + add });
+  } else return;
+  for (const p of photos) await store.dropRow(p.id);
+  toast(`${photos.length > 1 ? photos.length + ' photos ajoutées' : 'Photo ajoutée'} à « ${itemTitle(target)} »`);
 }
 
 // Transforme une photo ou une note en finition, outil ou matériau (la photo est reprise telle quelle)
