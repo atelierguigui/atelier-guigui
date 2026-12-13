@@ -777,10 +777,10 @@ function viewShopping() {
     groups.get(key).push(x);
   });
   main().innerHTML = `<div class="page narrow">
-    <div class="page-head"><h1 class="h1">${icon('cart', 'h-ic')}Courses</h1></div>
+    <div class="page-head"><h1 class="h1 grow">${icon('cart', 'h-ic')}Courses</h1>${items.length ? `<button class="btn" id="buy-plan">${icon('calendar')}<span>Planifier</span></button>` : ''}</div>
     <p class="muted small">Tout ce qui reste à acheter : matériel des projets, achats de « Notre maison » et machines prévues dans « Mon matériel ». Cocher ici coche aussi à la source.</p>
     <div class="chips"><button class="chip-btn ${buyGroup === 'categorie' ? 'on' : ''}" data-g="categorie">Par catégorie</button><button class="chip-btn ${buyGroup === 'fournisseur' ? 'on' : ''}" data-g="fournisseur">Par fournisseur</button><button class="chip-btn ${buyGroup === 'projet' ? 'on' : ''}" data-g="projet">Par projet</button></div>
-    ${items.length ? [...groups].sort((a, b) => (a[0].startsWith('Fournisseur non') ? 1 : 0) - (b[0].startsWith('Fournisseur non') ? 1 : 0) || a[0].localeCompare(b[0])).map(([k, arr]) => `<h3 class="group-title">${esc(k)} <span class="n">${arr.length}</span></h3>
+    ${items.length ? [...groups].sort((a, b) => (a[0].startsWith('Fournisseur non') ? 1 : 0) - (b[0].startsWith('Fournisseur non') ? 1 : 0) || a[0].localeCompare(b[0])).map(([k, arr]) => `<h3 class="group-title">${esc(k)} <span class="n">${arr.length}</span>${buyGroup === 'fournisseur' ? `<span class="grow"></span><button class="btn small ghost" data-plan="${esc(k)}">${icon('calendar')}<span>Planifier</span></button>` : ''}</h3>
       <div class="entries">${arr.map((x) => `<div class="entry buy" data-l="${x.list.id}" data-e="${x.entry.id}">
         <button class="check" data-buy aria-label="Acheté">${icon('check')}</button>
         <a class="e-main e-name" href="${x.mat ? '#/materiel?t=mat' : x.tool ? '#/materiel' : x.home ? '#/maison' : '#/l/' + x.list.id}"><b>${esc(x.entry.text)}</b><small>${esc(
@@ -795,6 +795,8 @@ function viewShopping() {
       : `<div class="empty-card done">${icon('check')}<p>Rien à acheter pour l'instant.<br>Le matériel des listes « Matériel et fournitures » apparaît ici.</p></div>`}
   </div>`;
   $$('[data-g]').forEach((b) => b.onclick = () => { buyGroup = b.dataset.g; route(true); });
+  $('#buy-plan')?.addEventListener('click', () => planShopTrip(items));
+  $$('[data-plan]').forEach((b) => b.onclick = () => planShopTrip(items, b.dataset.plan));
   $$('[data-where]').forEach((b) => b.onclick = async () => {
     const row = b.closest('.entry');
     const x = items.find((i) => i.entry.id === row.dataset.e && i.list.id === row.dataset.l);
@@ -867,6 +869,72 @@ function viewPhoto(id) {
     if (!store.get(id)) return back('#/photos'); // ajoutée à une finition ou une note
     if (d) { await store.move(id, d); toast('Photo rangée'); current.live = true; route(true); }
   };
+}
+
+/* =================== Planifier un passage en magasin (agenda du téléphone) =================== */
+const NO_SHOP = 'Fournisseur non précisé';
+const shopOf = (x) => x.entry.supplier?.trim() || NO_SHOP;
+function buyLine(x) {
+  const q = x.home || x.mat ? x.entry.qty : x.missing;
+  const from = x.mat ? 'Matériaux' : x.tool ? 'Mon matériel' : x.home ? 'Maison : ' + (x.list.data.title || '') : x.project ? itemTitle(x.project) : '';
+  return `${q ? q + ' × ' : ''}${x.entry.text}${x.entry.ref ? ' (réf. ' + x.entry.ref + ')' : ''}${from ? ' — ' + from : ''}`;
+}
+function nextFriday() {
+  const d = new Date(); d.setDate(d.getDate() + (((5 - d.getDay()) + 7) % 7 || 7)); return d.toISOString().slice(0, 10);
+}
+function planShopTrip(items, shop) {
+  const shops = [...new Set(items.map(shopOf))].sort((a, b) => (a === NO_SHOP) - (b === NO_SHOP) || a.localeCompare(b));
+  if (!shop) shop = shops.find((s) => s !== NO_SHOP) || '';
+  const pick = (s) => items.filter((x) => !s || s === '__all' || shopOf(x) === s);
+  sheet({
+    title: 'Planifier un passage',
+    body: `<label class="field"><span>Magasin</span><select class="input" id="sp-shop">${shops.map((s) => `<option value="${esc(s)}" ${s === shop ? 'selected' : ''}>${esc(s === NO_SHOP ? 'Sans magasin précisé' : s)}</option>`).join('')}<option value="__all" ${!shop ? 'selected' : ''}>Toute la liste</option></select></label>
+      <label class="field" id="sp-namef" style="display:none"><span>Nom du magasin</span><input class="input" id="sp-name" placeholder="Ex. Leroy Merlin"></label>
+      <div class="form-2"><label class="field"><span>Jour</span><input class="input" type="date" id="sp-date" value="${nextFriday()}"></label>
+      <label class="field"><span>Heure</span><input class="input" type="time" id="sp-time" value="17:30"></label></div>
+      <div class="field"><span>À acheter</span><div class="sp-items" id="sp-items"></div></div>
+      <p class="muted small">L'agenda du téléphone vous enverra le rappel, avec la liste dans l'évènement.</p>`,
+    actions: `<button class="btn ghost" id="sp-ics">${icon('download')}<span>Autre agenda</span></button><button class="btn primary" id="sp-g">${icon('calendar')}<span>Google Agenda</span></button>`,
+    onOpen: (el, api) => {
+      const sel = el.querySelector('#sp-shop');
+      const draw = () => {
+        const s = sel.value;
+        el.querySelector('#sp-namef').style.display = s === NO_SHOP || s === '__all' ? '' : 'none';
+        el.querySelector('#sp-items').innerHTML = pick(s).map((x, i) => `<label class="sp-item"><input type="checkbox" checked data-i="${i}"><span>${esc(buyLine(x))}</span></label>`).join('') || '<p class="muted small">Rien à acheter ici.</p>';
+      };
+      sel.onchange = draw; draw();
+      const build = () => {
+        const s = sel.value;
+        const chosen = pick(s).filter((_, i) => el.querySelector(`[data-i="${i}"]`)?.checked);
+        if (!chosen.length) { toast('Cochez au moins un article'); return null; }
+        const name = s === NO_SHOP || s === '__all' ? el.querySelector('#sp-name').value.trim() : s;
+        const date = el.querySelector('#sp-date').value; const time = el.querySelector('#sp-time').value || '17:30';
+        if (!date) { toast('Choisissez le jour'); return null; }
+        const start = new Date(`${date}T${time}`), end = new Date(start.getTime() + 45 * 60000);
+        const appUrl = location.origin + location.pathname + '#/achats';
+        const title = `Courses${name ? ' · ' + name : ''} (${chosen.length} article${chosen.length > 1 ? 's' : ''})`;
+        const details = `À acheter${name ? ' chez ' + name : ''} :\n${chosen.map((x) => '• ' + buyLine(x)).join('\n')}\n\nListe à jour dans Atelier Guigui : ${appUrl}`;
+        return { title, details, start, end, name };
+      };
+      el.querySelector('#sp-g').onclick = () => {
+        const e = build(); if (!e) return;
+        const f = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+        const u = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(e.title) + '&dates=' + f(e.start) + '/' + f(e.end)
+          + '&details=' + encodeURIComponent(e.details) + (e.name ? '&location=' + encodeURIComponent(e.name) : '');
+        window.open(u, '_blank'); api.close();
+      };
+      el.querySelector('#sp-ics').onclick = () => {
+        const e = build(); if (!e) return;
+        const f = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+        const t = (v) => String(v).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+        const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Atelier Guigui//FR', 'BEGIN:VEVENT', `UID:${crypto.randomUUID()}@atelier-guigui`, `DTSTAMP:${f(new Date())}`,
+          `DTSTART:${f(e.start)}`, `DTEND:${f(e.end)}`, `SUMMARY:${t(e.title)}`, `DESCRIPTION:${t(e.details)}`, e.name ? `LOCATION:${t(e.name)}` : '',
+          'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${t(e.title)}`, 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'courses.ics'; a.click();
+        api.close(); toast('Ouvrez le fichier pour l\'ajouter à l\'agenda');
+      };
+    },
+  });
 }
 
 function viewInbox() {

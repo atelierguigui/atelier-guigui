@@ -1029,3 +1029,9 @@ body.sketch-on #main { padding: 0 !important; }
 .es-row .input { min-width: 0; }
 .es-row .qty, .es-add .qty { width: 64px; flex: 0 0 64px; }
 .tl-table td:not(:first-child):not(:last-child), .tl-table th { white-space: nowrap; }
+
+/* Planifier un passage en magasin */
+.sp-items { display: flex; flex-direction: column; border-top: 1px solid var(--line); max-height: 40vh; overflow-y: auto; }
+.sp-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.sp-item input { width: 20px; height: 20px; accent-color: var(--red); flex: none; margin-top: 1px; }
+.group-title .btn.small { margin-left: 8px; }
