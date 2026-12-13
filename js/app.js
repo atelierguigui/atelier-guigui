@@ -893,8 +893,8 @@ function planShopTrip(items, shop) {
       <div class="form-2"><label class="field"><span>Jour</span><input class="input" type="date" id="sp-date" value="${nextFriday()}"></label>
       <label class="field"><span>Heure</span><input class="input" type="time" id="sp-time" value="17:30"></label></div>
       <div class="field"><span>À acheter</span><div class="sp-items" id="sp-items"></div></div>
-      <p class="muted small">L'agenda du téléphone vous enverra le rappel, avec la liste dans l'évènement.</p>`,
-    actions: `<button class="btn ghost" id="sp-ics">${icon('download')}<span>Autre agenda</span></button><button class="btn primary" id="sp-g">${icon('calendar')}<span>Google Agenda</span></button>`,
+      <p class="muted small">L'évènement s'ajoute à l'agenda du téléphone, avec la liste et un rappel 1 h avant.</p>`,
+    actions: `<button class="btn ghost" data-close>Annuler</button><button class="btn primary" id="sp-ics">${icon('calendar')}<span>Ajouter à mon agenda</span></button>`,
     onOpen: (el, api) => {
       const sel = el.querySelector('#sp-shop');
       const draw = () => {
@@ -916,13 +916,6 @@ function planShopTrip(items, shop) {
         const details = `À acheter${name ? ' chez ' + name : ''} :\n${chosen.map((x) => '• ' + buyLine(x)).join('\n')}\n\nListe à jour dans Atelier Guigui : ${appUrl}`;
         return { title, details, start, end, name };
       };
-      el.querySelector('#sp-g').onclick = () => {
-        const e = build(); if (!e) return;
-        const f = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-        const u = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(e.title) + '&dates=' + f(e.start) + '/' + f(e.end)
-          + '&details=' + encodeURIComponent(e.details) + (e.name ? '&location=' + encodeURIComponent(e.name) : '');
-        window.open(u, '_blank'); api.close();
-      };
       el.querySelector('#sp-ics').onclick = () => {
         const e = build(); if (!e) return;
         const f = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
@@ -930,8 +923,8 @@ function planShopTrip(items, shop) {
         const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Atelier Guigui//FR', 'BEGIN:VEVENT', `UID:${crypto.randomUUID()}@atelier-guigui`, `DTSTAMP:${f(new Date())}`,
           `DTSTART:${f(e.start)}`, `DTEND:${f(e.end)}`, `SUMMARY:${t(e.title)}`, `DESCRIPTION:${t(e.details)}`, e.name ? `LOCATION:${t(e.name)}` : '',
           'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${t(e.title)}`, 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
-        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'courses.ics'; a.click();
-        api.close(); toast('Ouvrez le fichier pour l\'ajouter à l\'agenda');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = `courses-${(e.name || 'magasin').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').toLowerCase()}.ics`; a.click();
+        api.close(); toast('Touchez le fichier téléchargé : votre agenda l\'ajoute', { ms: 7000 });
       };
     },
   });
