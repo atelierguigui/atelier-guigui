@@ -62,7 +62,22 @@ export function straighten(pts, scale = 1, anchors = []) {
   let total = 0; for (let i = 1; i < pts.length; i++) total += dist(pts[i - 1], pts[i]);
   if (total < 18 / scale) return null;
   const eps = Math.max(7, total * 0.04) / scale;
-  const idx = rdpIdx(pts, eps);
+  let idx = rdpIdx(pts, eps);
+  // recale chaque coin sur le point le plus « pointu » entre ses deux voisins
+  for (let pass = 0; pass < 2; pass++) for (let k = 1; k < idx.length - 1; k++) {
+    const A = pts[idx[k - 1]], B = pts[idx[k + 1]]; let best = idx[k], bd = -1;
+    for (let i = idx[k - 1] + 1; i < idx[k + 1]; i++) { const dd = segDist(pts[i], A, B); if (dd > bd) { bd = dd; best = i; } }
+    idx[k] = best;
+  }
+  // un côté un peu tremblé peut être coupé en deux : on fusionne les morceaux presque alignés
+  const dirAt = (i, j) => Math.atan2(pts[j][1] - pts[i][1], pts[j][0] - pts[i][0]);
+  for (let merged = true; merged && idx.length > 2;) {
+    merged = false;
+    for (let k = 1; k < idx.length - 1; k++) {
+      let t = Math.abs(dirAt(idx[k - 1], idx[k]) - dirAt(idx[k], idx[k + 1])); if (t > Math.PI) t = 2 * Math.PI - t;
+      if (t < (22 * Math.PI) / 180) { idx = idx.filter((_, i) => i !== k); merged = true; break; }
+    }
+  }
   const nSeg = idx.length - 1;
   if (nSeg > 8) return null;
   const lines = [];
@@ -71,15 +86,14 @@ export function straighten(pts, scale = 1, anchors = []) {
     if (dist(seg[0], seg[seg.length - 1]) < 10 / scale) return null;
     lines.push(fitLine(seg));
   }
-  // courbe ou forme ? un vrai coin tourne franchement juste à cet endroit,
-  // une courbe tourne petit à petit (direction mesurée de près, ~16 px de part et d'autre)
-  const near = 20 / scale;
-  const at = (i, dir) => { let j = i; while (j + dir >= 0 && j + dir < pts.length && dist(pts[j], pts[i]) < near) j += dir; return pts[j]; };
-  for (let i = 1; i < nSeg; i++) {
-    const c = pts[idx[i]], a = at(idx[i], -1), b = at(idx[i], 1);
-    const a1 = Math.atan2(c[1] - a[1], c[0] - a[0]), a2 = Math.atan2(b[1] - c[1], b[0] - c[0]);
-    let t = Math.abs(a2 - a1); if (t > Math.PI) t = 2 * Math.PI - t;
-    if (t < (40 * Math.PI) / 180) return null;
+  // courbe ou forme ? Chaque côté d'une forme est vraiment droit d'un bout à l'autre ;
+  // une courbe découpée en morceaux, elle, « bombe » toujours au milieu de chaque morceau.
+  if (nSeg >= 2) {
+    for (let i = 0; i < nSeg; i++) {
+      const A = pts[idx[i]], B = pts[idx[i + 1]], len = dist(A, B);
+      let dev = 0; for (let k = idx[i] + 1; k < idx[i + 1]; k++) dev = Math.max(dev, segDist(pts[k], A, B));
+      if (dev > Math.max(6 / scale, len * 0.065)) return null;
+    }
   }
   // sommets = croisements des côtés consécutifs → angles nets
   const out = [project(lines[0], pts[0])];
@@ -93,7 +107,7 @@ export function straighten(pts, scale = 1, anchors = []) {
     else out[out.length - 1] = out[0].slice();
   }
   // accroche aux traits existants : les lignes se touchent
-  const r = 22 / scale;
+  const r = 34 / scale;
   const snapTo = (q) => { let best = null, bd = r; for (const a of anchors) { const d = dist(a, q); if (d < bd) { bd = d; best = a; } } return best ? best.slice() : q; };
   if (dist(out[0], out[out.length - 1]) > 1e-6) { out[0] = snapTo(out[0]); out[out.length - 1] = snapTo(out[out.length - 1]); }
   else {
