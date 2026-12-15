@@ -307,6 +307,12 @@ export function renderSketch(root, id, ctx) {
       else draw();
       return;
     }
+    // simple toucher avec le crayon sur un trait (ou une cote) : on cote directement
+    if (s.t === 'pen' && s.p.every((q) => dist(q, s.p[0]) < 8 / view.s)) {
+      const r = 20 / view.s, p0 = s.p[0];
+      const onLine = d.strokes.some((x) => (x.t === 'line' || x.t === 'dim' || (x.t === 'pen' && x.p.length > 3)) && x.p.some((q, i) => i && segDist(p0, x.p[i - 1], q) < r));
+      if (onLine) { draw(); await tapDim(p0, { ...s, w: Math.min(s.w, 3) }); return; }
+    }
     if (smart) {
       const anchors = d.strokes.filter((x) => x.t === 'line').flatMap((x) => x.p);
       const st = straighten(s.p, view.s, anchors);
@@ -381,7 +387,7 @@ export function renderSketch(root, id, ctx) {
   $$('[data-tool]').forEach((b) => b.onclick = () => {
     tool = b.dataset.tool; $$('[data-tool]').forEach((x) => x.classList.toggle('on', x === b));
     cv.style.cursor = tool === 'hand' ? 'grab' : tool === 'text' ? 'text' : 'crosshair';
-    hint({ pen: 'Dessinez : les traits presque droits se redressent', dim: 'Touchez un trait pour le coter, ou tirez la cote d\'un point à l\'autre', text: 'Touchez l\'endroit où écrire', erase: 'Touchez un trait pour l\'effacer', hand: 'Glissez pour déplacer · deux doigts pour zoomer' }[tool]);
+    hint({ pen: 'Dessinez : les traits presque droits se redressent · touchez un trait pour le coter', dim: 'Touchez un trait pour le coter, ou tirez la cote d\'un point à l\'autre', text: 'Touchez l\'endroit où écrire', erase: 'Touchez un trait pour l\'effacer', hand: 'Glissez pour déplacer · deux doigts pour zoomer' }[tool]);
   });
   $$('[data-color]').forEach((b) => b.onclick = () => { color = b.dataset.color; $$('[data-color]').forEach((x) => x.classList.toggle('on', x === b)); });
   $$('[data-w]').forEach((b) => b.onclick = () => { width = +b.dataset.w; $$('[data-w]').forEach((x) => x.classList.toggle('on', x === b)); });

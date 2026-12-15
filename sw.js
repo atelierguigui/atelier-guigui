@@ -1,5 +1,5 @@
 // Garde l'appli disponible hors connexion (les données, elles, sont dans IndexedDB).
-const CACHE = 'atelier-guigui-v2.8.2';
+const CACHE = 'atelier-guigui-v2.8.3';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/store.js', 'js/ui.js', 'js/model.js', 'js/list.js', 'js/note.js', 'js/config.js', 'js/seed.js', 'js/auto.js', 'js/tools.js', 'js/home.js', 'js/materials.js', 'js/sketch.js', 'js/plans.js', 'js/receipts.js', 'js/tasks.js', 'js/timelog.js', 'js/ideas.js', 'js/exports.js', 'js/vendor/libs.js',
