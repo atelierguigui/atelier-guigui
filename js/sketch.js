@@ -69,6 +69,21 @@ export function straighten(pts, scale = 1, anchors = []) {
     for (let i = idx[k - 1] + 1; i < idx[k + 1]; i++) { const dd = segDist(pts[i], A, B); if (dd > bd) { bd = dd; best = i; } }
     idx[k] = best;
   }
+  // petits crochets (départ, arrivée, dépassement au coin) : on les absorbe au lieu de tout refuser
+  const minSeg = Math.max(16 / scale, total * 0.05);
+  for (let changed = true; changed && idx.length > 2;) {
+    changed = false;
+    for (let k = 0; k < idx.length - 1; k++) {
+      if (dist(pts[idx[k]], pts[idx[k + 1]]) >= minSeg) continue;
+      if (k === 0) idx.splice(1, 1); // crochet de départ : le 1er côté part du début
+      else if (k + 1 === idx.length - 1) idx.splice(k, 1); // crochet d'arrivée
+      else { // crochet au coin : on garde le point le plus pointu des deux
+        const A = pts[idx[k - 1]], B = pts[idx[k + 2]];
+        idx.splice(segDist(pts[idx[k]], A, B) >= segDist(pts[idx[k + 1]], A, B) ? k + 1 : k, 1);
+      }
+      changed = true; break;
+    }
+  }
   // un côté un peu tremblé peut être coupé en deux : on fusionne les morceaux presque alignés
   const dirAt = (i, j) => Math.atan2(pts[j][1] - pts[i][1], pts[j][0] - pts[i][0]);
   for (let merged = true; merged && idx.length > 2;) {
