@@ -106,7 +106,7 @@ export const store = {
   byKind(kind) { return this.list((it) => it.kind === kind); },
   children(parentId, projectId) {
     return this.list((it) => (parentId ? it.parent_id === parentId : (!it.parent_id && it.project_id === projectId && it.kind !== 'project')))
-      .filter((it) => !it.data?.template && !['task', 'timelog', 'idea'].includes(it.kind))
+      .filter((it) => !it.data?.template && !['task', 'timelog', 'idea', 'course'].includes(it.kind))
       .sort((a, b) => a.position - b.position || a.created_at.localeCompare(b.created_at));
   },
   descendants(id) {

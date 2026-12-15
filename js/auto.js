@@ -27,6 +27,10 @@ export function shoppingItems() {
       out.push({ list: job, entry: { ...e, need: e.qty || 0, have: 0 }, section: '', category: 'Finitions de la maison', missing: +e.qty || null, project: null, home: true });
     });
   });
+  // articles ajoutés directement (bouton + › Course)
+  store.list((c) => c.kind === 'course' && !c.data.done && openProject(c.project_id)).forEach((c) => {
+    out.push({ list: c, entry: { id: c.id, text: c.data.text, supplier: c.data.supplier || '', link: c.data.link || '', price: c.data.price || '', qty: c.data.qty || '', need: 0, have: 0 }, section: '', category: c.data.category || 'Divers', missing: null, project: c.project_id ? store.get(c.project_id) : null, course: true });
+  });
   // matériaux marqués « À acheter »
   store.list((m) => m.kind === 'material' && m.data.status === 'acheter').forEach((m) => {
     out.push({ list: m, entry: { id: m.id, text: m.data.name, supplier: m.data.supplier || '', link: m.data.link || '', price: m.data.price || '', qty: m.data.qty || '', need: 0, have: 0 }, section: '', category: m.data.category || 'Matériaux', missing: null, project: null, mat: true });
@@ -40,6 +44,7 @@ export function shoppingItems() {
 export async function updateEntry(listId, entryId, patch) {
   const list = store.get(listId);
   if (!list) return;
+  if (list.kind === 'course') { await store.update(listId, {}, patch.done === undefined ? patch : { done: !!patch.done, doneAt: patch.done ? new Date().toISOString() : null }); return; }
   if (list.kind === 'material') { await store.update(listId, {}, { status: patch.done ? 'dispo' : 'acheter' }); return; }
   if (list.kind === 'tool') {
     await store.update(listId, {}, patch.done ? { wish: false, boughtAt: new Date().toISOString(), boughtOn: list.data.boughtOn || new Date().toISOString().slice(0, 10) } : { wish: true });
@@ -161,9 +166,46 @@ export function buyInfoBox(title, v = {}, { qty = true } = {}) {
 // Enregistre ces infos sur l'élément d'origine (liste de projet, maison, matériau, machine)
 export async function saveBuyInfo(x, v) {
   const L = x.list;
+  if (x.course) return store.update(L.id, {}, { supplier: v.supplier, link: v.link, price: v.price, qty: v.qty });
   if (x.mat) return store.update(L.id, {}, { supplier: v.supplier, link: v.link, price: v.price, qty: v.qty });
   if (x.tool) return store.update(L.id, {}, { shop: v.supplier, link: v.link, price: v.price });
   if (x.home) return updateEntry(L.id, x.entry.id, { supplier: v.supplier, link: v.link, price: v.price, qty: v.qty });
   const { qty, ...rest } = v;
   return updateEntry(L.id, x.entry.id, rest);
+}
+
+/* ---------- Nouvel article de course (bouton +) ---------- */
+export function courseForm(c, { project_id = null, onSave } = {}) {
+  const d = c?.data || { text: '', qty: '', supplier: '', link: '', price: '', category: '' };
+  const pid = c ? c.project_id : project_id;
+  const projects = store.byKind('project').filter((p) => !p.data.isTemplate && p.data.status !== 'archive').sort((a, b) => (a.data.name || '').localeCompare(b.data.name || ''));
+  const cats = [...new Set(shoppingItems().map((x) => x.category).filter(Boolean))].sort();
+  sheet({
+    title: c ? 'Article de course' : 'Nouvel article de course',
+    body: `<div class="form-2 co-top"><label class="field"><span>Article</span><input class="input" id="co-text" value="${esc(d.text)}" placeholder="Ex. Lamellos n°20, vis 4×40"></label>
+        <label class="field co-qty"><span>Quantité</span><input class="input" id="co-qty" value="${esc(d.qty || '')}" placeholder="Ex. 2"></label></div>
+      <label class="field"><span>Pour quel projet ? (facultatif)</span><select class="input" id="co-proj"><option value="">Aucun (achat général)</option>${projects.map((p) => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.data.name || 'Projet')}</option>`).join('')}</select></label>
+      <label class="field"><span>Fournisseur</span><input class="input" id="co-sup" list="co-sups" value="${esc(d.supplier || '')}" placeholder="Ex. Leroy Merlin, Internet…"></label>
+      <datalist id="co-sups">${knownSuppliers().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      <div class="chips bi-quick">${['Leroy Merlin', 'Brico Dépôt', 'Castorama', 'Würth', 'Internet'].map((x) => `<button type="button" class="chip-btn" data-q="${x}">${x}</button>`).join('')}</div>
+      <div class="form-2"><label class="field"><span>Prix (€)</span><input class="input" id="co-price" inputmode="decimal" value="${esc(d.price || '')}"></label>
+        <label class="field"><span>Catégorie</span><input class="input" id="co-cat" list="co-cats" value="${esc(d.category || '')}" placeholder="Divers"></label></div>
+      <datalist id="co-cats">${cats.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      <label class="field"><span>Site ou lien du produit</span><input class="input" id="co-link" type="url" inputmode="url" value="${esc(d.link || '')}" placeholder="https://…"></label>`,
+    actions: `${c ? `<button class="icon-btn" id="co-del" aria-label="Supprimer">${icon('trash')}</button><span class="grow"></span>` : ''}<button class="btn ghost" data-close>Annuler</button><button class="btn primary" id="co-ok">${c ? 'Enregistrer' : 'Ajouter aux courses'}</button>`,
+    onOpen: (el, api) => {
+      if (!c) setTimeout(() => el.querySelector('#co-text').focus(), 80);
+      el.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { el.querySelector('#co-sup').value = b.dataset.q; });
+      el.querySelector('#co-ok').onclick = async () => {
+        const text = el.querySelector('#co-text').value.trim(); if (!text) return el.querySelector('#co-text').focus();
+        const data = { ...d, text, qty: el.querySelector('#co-qty').value.trim(), supplier: el.querySelector('#co-sup').value.trim(), price: el.querySelector('#co-price').value.trim(),
+          category: el.querySelector('#co-cat').value.trim(), link: el.querySelector('#co-link').value.trim(), done: false };
+        const project_id = el.querySelector('#co-proj').value || null;
+        if (c) { await store.setData(c.id, data); if (project_id !== c.project_id) await store.update(c.id, { project_id, parent_id: null }); }
+        else await store.create('course', { project_id, data });
+        api.close(); toast(c ? 'Article enregistré' : 'Ajouté aux courses', c ? {} : { action: 'Voir', onAction: () => { location.hash = '#/achats'; } }); onSave?.();
+      };
+      el.querySelector('#co-del')?.addEventListener('click', async () => { api.close(); await store.remove(c.id); toast('Article supprimé', { action: 'Annuler', onAction: () => store.restore(c.id) }); onSave?.(); });
+    },
+  });
 }

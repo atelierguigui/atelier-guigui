@@ -51,6 +51,7 @@ export function sectionOf(it) {
   if (/info|général|general|client|tâche|tache/.test(n)) return 'infos';
   if (it.kind === 'sketch' || it.kind === 'plan') return 'conception';
   if (it.kind === 'task') return d.title?.trim() || 'Tâche';
+  if (it.kind === 'course') return d.text?.trim() || 'Article';
   if (it.kind === 'timelog') return (d.category || 'Temps') + (d.note ? ' · ' + d.note : '');
   if (it.kind === 'idea') return d.title?.trim() || (d.link ? d.link.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : d.notes?.slice(0, 60)) || 'Idée';
   if (it.kind === 'receipt') return 'admin';
@@ -59,7 +60,7 @@ export function sectionOf(it) {
   return 'infos';
 }
 
-export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo', tool: 'tool', homejob: 'house', material: 'material', sketch: 'pencil', plan: 'plan', receipt: 'receipt', task: 'tasks', idea: 'idea', timelog: 'clock' };
+export const KIND_ICON = { project: 'projects', folder: 'folder', list: 'list', note: 'note', photo: 'photo', tool: 'tool', homejob: 'house', material: 'material', sketch: 'pencil', plan: 'plan', receipt: 'receipt', task: 'tasks', idea: 'idea', timelog: 'clock', course: 'cart' };
 
 export function itemTitle(it) {
   if (!it) return '';
@@ -68,6 +69,7 @@ export function itemTitle(it) {
   if (it.kind === 'photo') return d.caption?.trim() || 'Photo du ' + fdate(it.created_at);
   if (it.kind === 'homejob') return d.title?.trim() || 'Finition';
   if (it.kind === 'task') return d.title?.trim() || 'Tâche';
+  if (it.kind === 'course') return d.text?.trim() || 'Article';
   if (it.kind === 'timelog') return (d.category || 'Temps') + (d.note ? ' · ' + d.note : '');
   if (it.kind === 'idea') return d.title?.trim() || (d.link ? d.link.replace(/^https?:\/\/(www\.)?/, '').split('/')[0] : d.notes?.slice(0, 60)) || 'Idée';
   if (it.kind === 'receipt') return d.supplier?.trim() || d.description?.trim() || 'Ticket du ' + fdate(d.date || it.created_at);
@@ -123,6 +125,7 @@ export function placeLabel(it) {
 }
 export function routeOf(it) {
   if (it.kind === 'tool') return '#/materiel';
+  if (it.kind === 'course') return '#/achats';
   if (it.kind === 'task') return '#/taches' + (it.project_id ? '?p=' + it.project_id : '');
   if (it.kind === 'timelog') return '#/temps' + (it.project_id ? '?p=' + it.project_id : '');
   if (it.kind === 'idea') return '#/idees' + (it.project_id ? '?p=' + it.project_id : '');

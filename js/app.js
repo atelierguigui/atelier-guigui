@@ -19,7 +19,7 @@ import { VERSION } from './config.js';
 import { seedTemplates, seedTools } from './seed.js';
 import { viewTools, viewProjectTools, projectToolsStat } from './tools.js';
 import { viewHome, jobs } from './home.js';
-import { shoppingItems, updateEntry, noteTodos, checkNoteTodo, alerts, autoStatus , buyInfoBox, saveBuyInfo } from './auto.js';
+import { shoppingItems, updateEntry, noteTodos, checkNoteTodo, alerts, autoStatus , buyInfoBox, saveBuyInfo, courseForm } from './auto.js';
 
 const main = () => $('#main');
 let current = { cleanup: null, route: '' };
@@ -278,6 +278,7 @@ function quickCreate(place = currentPlace()) {
     { k: 'sketch', icon: 'pencil', label: 'Croquis', hint: 'Dessiner un plan à la main' },
     { k: 'releve', icon: 'ruler', label: 'Relevé', hint: 'Photo + cotes dessinées dessus' },
     { k: 'plan', icon: 'plan', label: 'Plan', hint: 'PDF ou photo d\'un plan' },
+    { k: 'course', icon: 'cart', label: 'Course', hint: 'Article à acheter' },
     { k: 'ticket', icon: 'receipt', label: 'Ticket', hint: 'Ticket de caisse, facture' },
     { k: 'photo', icon: 'camera', label: 'Photo', hint: 'Prendre ou importer' },
     { k: 'tache', icon: 'tasks', label: 'Tâche', hint: 'À faire, avec échéance' },
@@ -314,6 +315,8 @@ export async function createKind(kind, place) {
     if (c === 'add') timeForm(null, { project_id: target.project_id || null, onSave: () => route(true) });
   } else if (kind === 'idee') {
     await addIdea(target);
+  } else if (kind === 'course') {
+    courseForm(null, { project_id: target.project_id || null, onSave: () => route(true) });
   } else if (kind === 'ticket') {
     await addReceipt(target);
   } else if (kind === 'plan') {
@@ -777,25 +780,28 @@ function viewShopping() {
     groups.get(key).push(x);
   });
   main().innerHTML = `<div class="page narrow">
-    <div class="page-head"><h1 class="h1 grow">${icon('cart', 'h-ic')}Courses</h1>${items.length ? `<button class="btn" id="buy-plan">${icon('calendar')}<span>Planifier</span></button>` : ''}</div>
-    <p class="muted small">Tout ce qui reste à acheter : matériel des projets, achats de « Notre maison » et machines prévues dans « Mon matériel ». Cocher ici coche aussi à la source.</p>
+    <div class="page-head"><h1 class="h1 grow">${icon('cart', 'h-ic')}Courses</h1>${items.length ? `<button class="icon-btn bordered" id="buy-plan" aria-label="Planifier" title="Planifier">${icon('calendar')}</button>` : ''}<button class="btn primary" id="buy-add">${icon('plus')}<span>Article</span></button></div>
+    <p class="muted small">Tout ce qui reste à acheter : articles ajoutés avec le +, matériel des projets, achats de « Notre maison » et machines prévues dans « Mon matériel ». Cocher ici coche aussi à la source.</p>
     <div class="chips"><button class="chip-btn ${buyGroup === 'categorie' ? 'on' : ''}" data-g="categorie">Par catégorie</button><button class="chip-btn ${buyGroup === 'fournisseur' ? 'on' : ''}" data-g="fournisseur">Par fournisseur</button><button class="chip-btn ${buyGroup === 'projet' ? 'on' : ''}" data-g="projet">Par projet</button></div>
     ${items.length ? [...groups].sort((a, b) => (a[0].startsWith('Fournisseur non') ? 1 : 0) - (b[0].startsWith('Fournisseur non') ? 1 : 0) || a[0].localeCompare(b[0])).map(([k, arr]) => `<h3 class="group-title">${esc(k)} <span class="n">${arr.length}</span>${buyGroup === 'fournisseur' ? `<span class="grow"></span><button class="btn small ghost" data-plan="${esc(k)}">${icon('calendar')}<span>Planifier</span></button>` : ''}</h3>
       <div class="entries">${arr.map((x) => `<div class="entry buy" data-l="${x.list.id}" data-e="${x.entry.id}">
         <button class="check" data-buy aria-label="Acheté">${icon('check')}</button>
-        <a class="e-main e-name" href="${x.mat ? '#/materiel?t=mat' : x.tool ? '#/materiel' : x.home ? '#/maison' : '#/l/' + x.list.id}"><b>${esc(x.entry.text)}</b><small>${esc(
-          x.mat ? [x.entry.qty, x.entry.price ? x.entry.price + ' €' : '', buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'categorie' ? x.category : 'Matériaux'].filter(Boolean).join(' · ')
+        <a class="e-main e-name" ${x.course ? `href="#/achats" data-course="${x.list.id}"` : `href="${x.mat ? '#/materiel?t=mat' : x.tool ? '#/materiel' : x.home ? '#/maison' : '#/l/' + x.list.id}"`}><b>${esc(x.entry.text)}</b><small>${esc(
+          x.course ? [x.entry.qty ? 'Qté ' + x.entry.qty : '', x.entry.price ? x.entry.price + ' €' : '', buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'projet' && x.project ? itemTitle(x.project) : ''].filter(Boolean).join(' · ')
+          : x.mat ? [x.entry.qty, x.entry.price ? x.entry.price + ' €' : '', buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'categorie' ? x.category : 'Matériaux'].filter(Boolean).join(' · ')
           : x.tool ? [x.entry.brand, x.entry.price ? x.entry.price + ' €' : '', buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'categorie' ? x.category : 'Mon matériel'].filter(Boolean).join(' · ')
           : x.home ? ['Maison : ' + (x.list.data.title || ''), x.entry.qty ? 'Qté ' + x.entry.qty : '', x.entry.price ? x.entry.price + ' €' : '', buyGroup !== 'fournisseur' ? x.entry.supplier : ''].filter(Boolean).join(' · ')
           : [x.missing ? `Manque ${x.missing}` : '', x.entry.dims, x.entry.ref, buyGroup !== 'fournisseur' ? x.entry.supplier : '', buyGroup !== 'projet' && x.project ? itemTitle(x.project) : ''].filter(Boolean).join(' · '))}</small></a>
         ${x.entry.link ? `<a class="icon-btn dim" href="${esc(x.entry.link)}" target="_blank" rel="noopener" aria-label="Voir le produit">${icon('link')}</a>` : ''}
         <button class="icon-btn dim" data-where aria-label="Fournisseur, lien, prix">${icon('edit')}</button>
-        ${x.home || x.tool || x.mat ? '' : `<span class="cval"><b>${+x.entry.have || 0}</b>/${+x.entry.need || 0}</span>`}
+        ${x.home || x.tool || x.mat || x.course ? '' : `<span class="cval"><b>${+x.entry.have || 0}</b>/${+x.entry.need || 0}</span>`}
       </div>`).join('')}</div>`).join('')
       : `<div class="empty-card done">${icon('check')}<p>Rien à acheter pour l'instant.<br>Le matériel des listes « Matériel et fournitures » apparaît ici.</p></div>`}
   </div>`;
   $$('[data-g]').forEach((b) => b.onclick = () => { buyGroup = b.dataset.g; route(true); });
   $('#buy-plan')?.addEventListener('click', () => planShopTrip(items));
+  $('#buy-add').onclick = () => courseForm(null, { onSave: () => route(true) });
+  $$('[data-course]').forEach((a) => a.onclick = (e) => { e.preventDefault(); courseForm(store.get(a.dataset.course), { onSave: () => route(true) }); });
   $$('[data-plan]').forEach((b) => b.onclick = () => planShopTrip(items, b.dataset.plan));
   $$('[data-where]').forEach((b) => b.onclick = async () => {
     const row = b.closest('.entry');
@@ -959,7 +965,7 @@ function viewSearch() {
       return hay.includes(q);
     }).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 80);
   }
-  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['sketch', 'Croquis'], ['task', 'Tâches'], ['idea', 'Idées'], ['plan', 'Plans'], ['receipt', 'Justificatifs'], ['tool', 'Mon matériel'], ['material', 'Matériaux'], ['homejob', 'Notre maison']];
+  const groups = [['project', 'Projets'], ['folder', 'Dossiers'], ['list', 'Listes'], ['note', 'Notes'], ['photo', 'Photos'], ['sketch', 'Croquis'], ['task', 'Tâches'], ['idea', 'Idées'], ['plan', 'Plans'], ['receipt', 'Justificatifs'], ['course', 'Courses'], ['tool', 'Mon matériel'], ['material', 'Matériaux'], ['homejob', 'Notre maison']];
   main().innerHTML = `<div class="page">
     <div class="searchbox big">${icon('search')}<input class="input" id="sq" placeholder="Rechercher partout : projet, client, note, pièce, référence…" value="${esc(searchQ)}" autofocus></div>
     ${q.length < 2 ? '<p class="muted small">Tapez au moins deux lettres.</p>' : !res.length ? '<p class="muted">Aucun résultat.</p>'

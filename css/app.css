@@ -1035,3 +1035,4 @@ body.sketch-on #main { padding: 0 !important; }
 .sp-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
 .sp-item input { width: 20px; height: 20px; accent-color: var(--red); flex: none; margin-top: 1px; }
 .group-title .btn.small { margin-left: 8px; }
+.co-top { grid-template-columns: 1fr 96px !important; }
